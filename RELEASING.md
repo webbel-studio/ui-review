@@ -10,8 +10,10 @@ path; CSS class names and request wording are not API.
    exclusion check, and publishes with npm trusted publishing (OIDC,
    provenance is automatic for a public repo + public package). No
    long-lived token is stored anywhere.
-3. A manual `workflow_dispatch` run with `dry_run: true` exercises
-   everything except the actual publish.
+3. Before the first tag, run the workflow manually (`workflow_dispatch`;
+   manual runs are always dry runs) to exercise the release job's
+   Node 24 / npm 11 path, including `npm pack --json` with `prepack`.
+   It exercises everything except the actual publish.
 
 ## First publish (one time)
 
