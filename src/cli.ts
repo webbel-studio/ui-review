@@ -11,7 +11,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -19,8 +19,14 @@ const VARIANT_IMPORT = "@webbel/ui-review/variant";
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs", ".mdx"]);
 
 export function findVariantFiles(cwd: string): string[] {
-  const out = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], {
+  // Scan the whole repository even when invoked from a subdirectory
+  // (a monorepo CI step with a working-directory must not miss siblings).
+  const root = execFileSync("git", ["rev-parse", "--show-toplevel"], {
     cwd,
+    encoding: "utf8",
+  }).trim();
+  const out = execFileSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], {
+    cwd: root,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
@@ -29,7 +35,7 @@ export function findVariantFiles(cwd: string): string[] {
     if (!file || !SOURCE_EXTENSIONS.has(path.extname(file))) continue;
     let content: string;
     try {
-      content = readFileSync(path.join(cwd, file), "utf8");
+      content = readFileSync(path.join(root, file), "utf8");
     } catch {
       continue; // deleted but still listed, unreadable, etc.
     }
@@ -68,6 +74,14 @@ function main(argv: string[]): number {
 }
 
 const invokedAs = process.argv[1];
-if (invokedAs && import.meta.url === pathToFileURL(path.resolve(invokedAs)).href) {
+// argv[1] is the node_modules/.bin symlink under npx/npm scripts, while
+// import.meta.url is the real path; compare real paths or main never runs.
+let isMain = false;
+try {
+  isMain = !!invokedAs && import.meta.url === pathToFileURL(realpathSync(invokedAs)).href;
+} catch {
+  isMain = false;
+}
+if (isMain) {
   process.exitCode = main(process.argv.slice(2));
 }

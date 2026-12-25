@@ -84,8 +84,8 @@ test("variant options switch in the panel and on the page", async ({ page }) => 
 });
 
 test("panel stays hidden without explicit enabled in automated browsers", async ({ page }) => {
-  // The example enables explicitly; verify the webdriver signal the default
-  // relies on is present in this browser, and the unit tests cover the logic.
-  const webdriver = await page.evaluate(() => navigator.webdriver);
-  expect(webdriver).toBe(true);
+  expect(await page.evaluate(() => navigator.webdriver)).toBe(true);
+  await page.goto("/plain");
+  await page.waitForTimeout(1000);
+  await expect(page.locator(".uir-fab")).toHaveCount(0);
 });

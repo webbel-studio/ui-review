@@ -7,3 +7,7 @@ playwright-report/
 *.tgz
 .DS_Store
 next-env.d.ts
+
+# Written by next dev/build
+examples/next/AGENTS.md
+examples/next/CLAUDE.md

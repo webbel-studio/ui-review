@@ -55,6 +55,7 @@ export interface Messages {
   toastCopied: string;
   toastSaved: (path: string) => string;
   toastFailed: string;
+  toastSaveFailed: (status: string) => string;
   toastOtherScreen: (url: string) => string;
   toastNotFound: string;
   noteEdit: string;
@@ -109,6 +110,8 @@ const ja: Messages = {
   toastCopied: "依頼文をコピーしました。AI に貼ってください",
   toastSaved: (path) => `${path} に保存しました。AI に「${path} を読んで直して」と伝えてください`,
   toastFailed: "書き出せませんでした",
+  toastSaveFailed: (status) =>
+    `コピーはしましたが、ファイルに保存できませんでした（${status}）。既存の .ui-review/request.md は古い内容のままです。AI には貼り付けで渡してください`,
   toastOtherScreen: (url) => `この変更は別の画面（${url}）のものです`,
   toastNotFound: "この画面で要素が見つかりません（比較で別の案を出しているかもしれません）",
   noteEdit: "指示を直す",
@@ -181,6 +184,8 @@ const en: Messages = {
   toastCopied: "Request copied. Paste it to your AI.",
   toastSaved: (path) => `Saved to ${path}. Tell your AI to "read ${path} and fix it"`,
   toastFailed: "Could not export the request",
+  toastSaveFailed: (status) =>
+    `Copied, but saving to file failed (${status}). Any existing .ui-review/request.md is stale; paste the request to your AI instead.`,
   toastOtherScreen: (url) => `This change belongs to another screen (${url})`,
   toastNotFound: "Element not found on this screen (another variant may be showing)",
   noteEdit: "Edit instruction",

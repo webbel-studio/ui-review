@@ -68,7 +68,8 @@
     "check": "npm run lint && npm run typecheck && npm run test",
     "check:production": "node scripts/check-production.mjs",
     "e2e": "playwright test",
-    "example": "npm --workspace examples/next run dev"
+    "example": "npm --workspace examples/next run dev",
+    "prepack": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && npm run build"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.0",

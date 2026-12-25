@@ -55,7 +55,7 @@ const STRINGS: Record<Lang, PromptStrings> = {
     textHeading: "## 文言の変更",
     textIntro:
       "画面上で試した書き換えです。文言の定義（i18n の辞書・`messages` など）を探して直してください。同じ文言が複数の言語で定義されている場合は、ほかの言語も同じ意図で直してください。",
-    textLine: (before, after) => `- 「${before}」→「${after}」`,
+    textLine: (before, after) => `- ${code(before)} → ${code(after)}`,
     screen: "画面",
     component: "部品",
     element: "要素",
@@ -64,7 +64,7 @@ const STRINGS: Record<Lang, PromptStrings> = {
     styleHeading: "## スタイルの変更",
     styleIntro:
       "画面上で試したスタイルです。値は試しに当てたもので、そのまま書き写す必要はありません。そのアプリの書き方（Tailwind のクラス・CSS ファイル・CSS 変数）に合わせて直してください。`var(--…)` はサイトの CSS 変数なので、そのまま使ってください。「同じクラスの要素すべて」は、その部品の全部に効かせたい変更です。",
-    styleLine: (text, scope, width) => `- 「${text}」（${scope}・画面幅 ${width}px）`,
+    styleLine: (text, scope, width) => `- ${code(text)}（${scope}・画面幅 ${width}px）`,
     scopeClass: "同じクラスの要素すべて",
     scopeElement: "この要素だけ",
     noText: "（文字なし）",
@@ -76,7 +76,7 @@ const STRINGS: Record<Lang, PromptStrings> = {
       `- ${code(id)}: **${inline(option)}** を採用し、その中で画面で試した変更（上の一覧で「比較 ${code(id)}」と付いたもの）も反映`,
     adopt: (id, option, ignored) =>
       `- ${code(id)}: **${inline(option)}** を採用${ignored ? "（この版の中で試した変更は採用しない）" : ""}`,
-    inVariant: (id, option) => ` / 比較 ${code(id)} の「${inline(option)}」案の中`,
+    inVariant: (id, option) => ` / 比較 ${code(id)} の ${code(inline(option))} 案の中`,
     unknown: "（不明）",
     empty: "（変更はありません）",
   },
@@ -87,7 +87,7 @@ const STRINGS: Record<Lang, PromptStrings> = {
     textHeading: "## Copy changes",
     textIntro:
       "Rewrites tried on screen. Find where the copy is defined (an i18n dictionary, `messages`, etc.) and change it there. If the same copy is defined in multiple languages, update the other languages with the same intent.",
-    textLine: (before, after) => `- "${before}" → "${after}"`,
+    textLine: (before, after) => `- ${code(before)} → ${code(after)}`,
     screen: "Screen",
     component: "Component",
     element: "Element",
@@ -96,7 +96,7 @@ const STRINGS: Record<Lang, PromptStrings> = {
     styleHeading: "## Style changes",
     styleIntro:
       'Styles tried on screen. The values were applied experimentally and do not need to be copied as-is; express them the way this app does (Tailwind classes, CSS files, CSS variables). `var(--…)` is one of the site\'s CSS variables, so use it as-is. "All elements with the same class" means the change should apply to every instance of that component.',
-    styleLine: (text, scope, width) => `- "${text}" (${scope}, viewport ${width}px)`,
+    styleLine: (text, scope, width) => `- ${code(text)} (${scope}, viewport ${width}px)`,
     scopeClass: "all elements with the same class",
     scopeElement: "this element only",
     noText: "(no text)",
@@ -108,7 +108,7 @@ const STRINGS: Record<Lang, PromptStrings> = {
       `- ${code(id)}: adopt **${inline(option)}**, and also apply the trial changes made inside it (marked "variant ${code(id)}" in the lists above)`,
     adopt: (id, option, ignored) =>
       `- ${code(id)}: adopt **${inline(option)}**${ignored ? " (do not adopt the trial changes made inside this variant)" : ""}`,
-    inVariant: (id, option) => ` / inside variant ${code(id)}, option "${inline(option)}"`,
+    inVariant: (id, option) => ` / inside variant ${code(id)}, option ${code(inline(option))}`,
     unknown: "(unknown)",
     empty: "(no changes)",
   },
@@ -150,7 +150,7 @@ export function buildPrompt(s: ReviewState, lang: Lang): string {
   if (notes.length > 0) {
     lines.push(t.noteHeading, "");
     for (const c of notes) {
-      const quoted = lang === "ja" ? `「${truncate(c.text, 60)}」` : `"${truncate(c.text, 60)}"`;
+      const quoted = code(truncate(c.text, 60));
       lines.push(
         `- ${c.note}`,
         `  - ${t.target}: ${quoted} / ${t.screen}: ${code(c.url)} / ${t.component}: ${formatComponents(c.components, t)} / ${t.element}: ${code(c.selector)}${c.variant ? t.inVariant(c.variant.id, c.variant.option) : ""}`,
@@ -163,7 +163,10 @@ export function buildPrompt(s: ReviewState, lang: Lang): string {
     lines.push(t.styleHeading, "", t.styleIntro, "");
     for (const c of styles) {
       const scope = c.scope === "class" ? t.scopeClass : t.scopeElement;
-      lines.push(t.styleLine(truncate(c.text, 40) || t.noText, scope, c.viewportWidth), where(c));
+      lines.push(
+        t.styleLine(inline(truncate(c.text, 40)) || t.noText, scope, c.viewportWidth),
+        where(c),
+      );
       if (c.classes) lines.push(`  - ${t.classes}: ${code(c.classes)}`);
       for (const [prop, v] of Object.entries(c.props)) {
         lines.push(`  - ${code(prop)}: ${code(v.before)} → ${code(v.after)}`);

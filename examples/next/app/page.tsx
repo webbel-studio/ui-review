@@ -1,3 +1,4 @@
+import { UiReviewMount } from "@webbel/ui-review";
 import { Variant } from "@webbel/ui-review/variant";
 
 export default function Page() {
@@ -29,6 +30,7 @@ export default function Page() {
         }}
       />
       <p data-testid={'weird"quote'}>Element with a quote in its test id</p>
+      <UiReviewMount enabled />
     </main>
   );
 }

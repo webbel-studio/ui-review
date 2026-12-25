@@ -1,5 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -62,6 +62,36 @@ describe("webbel-ui-review check", () => {
       'import { UiReviewMount } from "@webbel/ui-review";\nconst Variant = () => null;\n',
     );
     expect(runCheck(root)).toBe(0);
+  });
+
+  it("scans the whole repo when run from a subdirectory", async () => {
+    await mkdir(path.join(root, "sub"));
+    await writeFile(
+      path.join(root, "page.tsx"),
+      'import { Variant } from "@webbel/ui-review/variant";\n',
+    );
+    expect(findVariantFiles(path.join(root, "sub"))).toEqual(["page.tsx"]);
+  });
+
+  it("runs main when invoked through a bin symlink (npx / npm scripts)", async () => {
+    // Regression: argv[1] is the .bin symlink, import.meta.url the real
+    // path; comparing unresolved paths made the CLI exit 0 silently.
+    await writeFile(
+      path.join(root, "page.tsx"),
+      'import { Variant } from "@webbel/ui-review/variant";\n',
+    );
+    const link = path.join(root, "webbel-ui-review");
+    await symlink(path.resolve("src/cli.ts"), link);
+    const run = (args: string[]) =>
+      spawnSync(process.execPath, ["--experimental-strip-types", link, ...args], {
+        cwd: root,
+        encoding: "utf8",
+      });
+    const res = run(["check"]);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain("page.tsx");
+    const bad = run(["bogus"]);
+    expect(bad.status).toBe(2);
   });
 
   it("exits 2 outside a git repository", async () => {

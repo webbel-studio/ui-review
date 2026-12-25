@@ -147,7 +147,8 @@ What this cannot stop:
   user and could write the file directly anyway.
 - **Other devices on your LAN** if you expose the dev server to the network
   (`next dev -H 0.0.0.0`): they can forge `Host` and `Origin`. Keep the dev
-  server on loopback (`next dev -H 127.0.0.1`, the default) or accept the
+  server on loopback (`next dev -H 127.0.0.1`; Next listens on all
+  interfaces by default) or accept the
   risk knowingly.
 - **Secrets in the page URL**: the request includes the screen URL with its
   query string. Check before sending from a screen whose URL contains

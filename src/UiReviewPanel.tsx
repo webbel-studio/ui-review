@@ -298,6 +298,10 @@ export function UiReviewPanel({ lang, endpoint }: { lang: Lang; endpoint: string
       // Even without clipboard access, the file copy remains
     }
     let saved: string | null = null;
+    // null = no save attempted or copy-only (404: no route, a supported
+    // setup). A string = the save failed and any existing request file is
+    // stale; that must not look like copy-only success.
+    let saveError: string | null = null;
     if (endpoint !== false) {
       try {
         const res = await fetch(endpoint, {
@@ -306,12 +310,13 @@ export function UiReviewPanel({ lang, endpoint }: { lang: Lang; endpoint: string
           body: prompt,
         });
         if (res.ok) saved = ((await res.json()) as { path: string }).path;
+        else if (res.status !== 404) saveError = String(res.status);
       } catch {
-        // Even if saving fails, the copy is done. A 404 (no route) is the
-        // same: copy-only is a supported setup.
+        saveError = "network error";
       }
     }
-    if (copied && saved) showToast(t.toastCopiedSaved(saved));
+    if (saveError) showToast(t.toastSaveFailed(saveError));
+    else if (copied && saved) showToast(t.toastCopiedSaved(saved));
     else if (copied) showToast(t.toastCopied);
     else if (saved) showToast(t.toastSaved(saved));
     else showToast(t.toastFailed);
