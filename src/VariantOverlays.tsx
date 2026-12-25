@@ -3,11 +3,11 @@
 import { useEffect, useState } from "react";
 import {
   type ReviewState,
-  type VariantEntry,
   reviewStore,
   selectedOption,
+  type VariantEntry,
   variantChoices,
-} from "./store";
+} from "./store.js";
 
 interface Area {
   id: string;

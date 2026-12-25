@@ -1,20 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { StyleChange } from "./store";
+import type { StyleChange } from "./store.js";
 import {
-  STYLE_GROUPS,
-  type StyleProp,
-  type StyleScope,
   applyStyle,
   classSelector,
   colorTokens,
   computedBefore,
   restoreStyle,
+  STYLE_GROUPS,
+  type StyleProp,
+  type StyleScope,
   stepLength,
   styleTargets,
   toHex,
-} from "./styleEdit";
+} from "./styleEdit.js";
 
 export interface StyleEdit {
   scope: StyleScope;

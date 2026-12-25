@@ -3,10 +3,7 @@
 export type StyleScope = "element" | "class";
 
 export type StyleControl =
-  | { kind: "color" }
-  | { kind: "length" }
-  | { kind: "choice"; options: string[] }
-  | { kind: "text" };
+  { kind: "color" } | { kind: "length" } | { kind: "choice"; options: string[] } | { kind: "text" };
 
 export interface StyleProp {
   prop: string;

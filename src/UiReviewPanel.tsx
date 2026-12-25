@@ -2,23 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { NotePins } from "./NotePins";
-import { StyleEditor } from "./StyleEditor";
-import { VariantOverlays } from "./VariantOverlays";
-import { componentChain, cssSelector, hasOwnText } from "./inspect";
+import { componentChain, cssSelector, hasOwnText } from "./inspect.js";
+import { NotePins } from "./NotePins.js";
+import { StyleEditor } from "./StyleEditor.js";
 import {
+  buildPrompt,
   EDITED,
   type ElementInfo,
   type NoteChange,
   type ReviewChange,
-  type StyleChange,
-  buildPrompt,
   reviewStore,
+  type StyleChange,
   selectedOption,
   variantChoices,
-} from "./store";
-import { applyStyle, restoreStyle, styleTargets, unapplyStyle } from "./styleEdit";
-import { PANEL_CSS } from "./styles";
+} from "./store.js";
+import { applyStyle, restoreStyle, styleTargets, unapplyStyle } from "./styleEdit.js";
+import { PANEL_CSS } from "./styles.js";
+import { VariantOverlays } from "./VariantOverlays.js";
 
 /** パネル自身の要素。編集モードのクリックやホバーの対象から外す */
 const ROOT_ATTR = "data-knit-ui-review";
@@ -75,6 +75,7 @@ export function UiReviewPanel() {
   }, []);
 
   // 再読み込みの後も、同じ画面の変更を画面に当て直す
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 初回だけ当てる（reapplyChanges は安定）
   useEffect(() => {
     const t = window.setTimeout(() => reapplyChanges(() => true), 300);
     return () => window.clearTimeout(t);
@@ -592,7 +593,7 @@ export function UiReviewPanel() {
                     <div className="kur-item">
                       <code>{v.id}</code>
                       {v.description && <small>{v.description}</small>}
-                      <div className="kur-seg" aria-label={v.id}>
+                      <div className="kur-seg">
                         {variantChoices(state, v).map((o) => (
                           <button
                             key={o}

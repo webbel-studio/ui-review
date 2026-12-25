@@ -16,7 +16,7 @@ export function UiReviewMount() {
       process.env.NODE_ENV === "development" &&
       process.env.NEXT_PUBLIC_KNIT_UI_REVIEW !== "off"
     ) {
-      import("./UiReviewPanel").then((m) => {
+      import("./UiReviewPanel.js").then((m) => {
         if (alive) setPanel(() => m.UiReviewPanel);
       });
     }

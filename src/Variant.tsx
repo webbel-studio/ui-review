@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
-import { renderedOption, reviewStore } from "./store";
+import { renderedOption, reviewStore } from "./store.js";
 
 export interface VariantProps {
   /** 版の名前。UI レビューパネルと依頼文に出る（例："post-card-header"） */

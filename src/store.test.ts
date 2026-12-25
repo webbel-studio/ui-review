@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EDITED, buildPrompt, renderedOption, variantChoices } from "./store";
+import { buildPrompt, EDITED, renderedOption, variantChoices } from "./store.js";
 
 const base = { url: "/ja", selector: "h1", components: ["PostCard", "PostList"] };
 
