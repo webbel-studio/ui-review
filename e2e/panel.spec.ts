@@ -74,6 +74,33 @@ test("style trial applies and is listed", async ({ page }) => {
   await expect(page.locator(".uir-panel")).toContainText("font-size: 40px");
 });
 
+test("style editor footer stays inside a short viewport", async ({ page }) => {
+  for (const height of [700, 500]) {
+    await page.setViewportSize({ width: 1280, height });
+    await openEditMode(page);
+    await page
+      .locator("li.item")
+      .first()
+      .click({ modifiers: ["Alt"] });
+    const editor = page.locator(".uir-style");
+    await expect(editor).toBeVisible();
+    const box = await editor.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1280);
+    // 56px bottom clearance keeps the footer above the Next.js dev tools badge
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(height - 40);
+    const sameClass = page.getByLabel(/All elements with the same class/);
+    if (await sameClass.isChecked()) await sameClass.uncheck();
+    await sameClass.check();
+    await expect(sameClass).toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(editor).toHaveCount(0);
+    await page.keyboard.press("Alt+e");
+  }
+});
+
 test("variant options switch in the panel and on the page", async ({ page }) => {
   await openEditMode(page);
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeVisible();

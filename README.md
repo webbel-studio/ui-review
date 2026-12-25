@@ -14,7 +14,9 @@ by the panel; applying the changes is the AI's job.
 npm i -D @webbel/ui-review
 ```
 
-Add the mount to your root layout:
+Add the mount to your root layout. In an existing layout, only the import
+and the `<UiReviewMount />` line are new — keep your fonts, metadata, and
+CSS imports as they are:
 
 ```tsx
 // app/layout.tsx
@@ -35,13 +37,19 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 That is all you need: "Send to AI" copies the request to your clipboard.
 The panel code is eliminated from production builds (verified in CI against
 the packed tarball, Turbopack and webpack), and it hides itself in automated
-browsers (`navigator.webdriver`), so E2E runs need no configuration.
+browsers (`navigator.webdriver`), so E2E runs need no configuration. If you
+want to verify the panel itself from Playwright, pass `enabled={true}`
+(see Options) — that overrides the automated-browser hiding.
 
 Optional steps:
 
-3. **Save requests to a file** — add a one-line route. The request is written
-   to `.ui-review/request.md` at the project root (found by searching upward
-   for `.git`), and a `.ui-review/.gitignore` is created for you:
+3. **Save requests to a file** — add a one-line route (under `src/app/...`
+   if your app uses a `src/` directory). The request is written to
+   `.ui-review/request.md` at the repository root: the first directory found
+   searching upward from the dev server's working directory that contains
+   `.git` (in a monorepo that is the monorepo root, not the app folder; with
+   no `.git` anywhere above, the working directory itself). A
+   `.ui-review/.gitignore` is created for you:
 
    ```ts
    // app/api/dev/ui-review/route.ts
@@ -97,7 +105,7 @@ import { Variant } from "@webbel/ui-review/variant";
   id="post-card-header"
   description="Heading position"
   options={{ before: <OldHeader />, after: <NewHeader /> }}
-/>;
+/>
 ```
 
 In edit mode the spot gets an outline and switch buttons (also in the
@@ -110,10 +118,10 @@ remains, so comparisons cannot be committed by accident.
 
 ```tsx
 <UiReviewMount
-  enabled={process.env.UI_REVIEW !== "off"} // default: hide only in automated browsers
+  enabled={process.env.UI_REVIEW === "off" ? false : undefined} // unset: hide only in automated browsers
   lang="en" // default: browser language (ja* → Japanese)
   endpoint="/api/dev/ui-review" // default shown; false = clipboard only
-/>;
+/>
 ```
 
 Include your `basePath` in `endpoint` if the app has one. There is no

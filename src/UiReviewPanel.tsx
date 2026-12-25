@@ -704,8 +704,8 @@ function NotePopover({
     if (text.trim()) onSubmit(text.trim());
     else onDelete?.();
   };
-  const top = Math.min(draft.rect.bottom + 8, window.innerHeight - 160);
-  const left = Math.min(Math.max(draft.rect.left, 8), window.innerWidth - 328);
+  const top = Math.max(8, Math.min(draft.rect.bottom + 8, window.innerHeight - 160));
+  const left = Math.max(8, Math.min(draft.rect.left, window.innerWidth - 328));
   return (
     <div className="uir-note" style={{ top, left }}>
       <small>

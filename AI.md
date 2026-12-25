@@ -41,7 +41,7 @@ import { Variant } from "@webbel/ui-review/variant";
   id="post-card-header"
   description="Heading position"
   options={{ before: <OldHeader />, after: <NewHeader /> }}
-/>;
+/>
 ```
 
 - Give options short names (`before`/`after`, `a`/`b`/`c`); the first option
@@ -91,7 +91,7 @@ import { Variant } from "@webbel/ui-review/variant";
   id="post-card-header"
   description="見出しの位置"
   options={{ before: <OldHeader />, after: <NewHeader /> }}
-/>;
+/>
 ```
 
 - 案には短い名前（`before`/`after`、`a`/`b`/`c`）を付ける。最初の案が

@@ -104,12 +104,17 @@ export function StyleEditor({ el, label, t, existing, onChange, onClose, onRect 
   }, [onClose]);
 
   const rect = el.getBoundingClientRect();
-  const width = 320;
+  const width = Math.min(320, window.innerWidth - 16);
   const left =
     rect.right + 12 + width < window.innerWidth - 360
       ? rect.right + 12
       : Math.max(8, rect.left - width - 12);
-  const top = Math.min(Math.max(8, rect.top), window.innerHeight - 420);
+  // The editor can be up to 640px tall (see .uir-style max-height); clamp
+  // against that real height so the footer stays inside the viewport, and
+  // keep 56px clear at the bottom so the footer checkbox does not sit
+  // under the Next.js dev tools badge in the bottom-left corner.
+  const maxHeight = Math.min(640, window.innerHeight - 64);
+  const top = Math.max(8, Math.min(rect.top, window.innerHeight - maxHeight - 56));
 
   return (
     <div className="uir-style" style={{ top, left, width }}>
