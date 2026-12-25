@@ -81,9 +81,13 @@ async function checkBuild(label, buildArgs, port, appDir) {
     }
     console.log(`.next/${part}: 0 panel markers`);
   }
+  // detached: own process group, so the whole tree (npx -> next-server)
+  // can be killed; killing only the npx wrapper leaves next-server holding
+  // the stdio pipes and this script never exits.
   const server = spawn("npx", ["next", "start", "--port", String(port)], {
     cwd: appDir,
-    stdio: "pipe",
+    stdio: "ignore",
+    detached: process.platform !== "win32",
     shell: process.platform === "win32",
   });
   try {
@@ -98,7 +102,21 @@ async function checkBuild(label, buildArgs, port, appDir) {
     }
     console.log("save route: 404 in production");
   } finally {
-    server.kill("SIGTERM");
+    try {
+      if (process.platform === "win32") server.kill("SIGTERM");
+      else process.kill(-server.pid, "SIGTERM");
+    } catch {
+      // already gone
+    }
+    await Promise.race([
+      new Promise((resolve) => server.once("exit", resolve)),
+      new Promise((resolve) => setTimeout(resolve, 5000)),
+    ]);
+    try {
+      if (process.platform !== "win32") process.kill(-server.pid, "SIGKILL");
+    } catch {
+      // already gone
+    }
   }
 }
 
