@@ -74,6 +74,25 @@ test("style trial applies and is listed", async ({ page }) => {
   await expect(page.locator(".uir-panel")).toContainText("font-size: 40px");
 });
 
+test("style editor footer stays inside a short viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await openEditMode(page);
+  await page
+    .locator("li.item")
+    .first()
+    .click({ modifiers: ["Alt"] });
+  const editor = page.locator(".uir-style");
+  await expect(editor).toBeVisible();
+  const box = await editor.boundingBox();
+  expect(box).not.toBeNull();
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(700);
+  const sameClass = page.getByLabel(/All elements with the same class/);
+  // Click the label text: the checkbox itself sits under the Next.js dev
+  // tools badge in the bottom-left corner at this viewport size.
+  await page.locator(".uir-check").click({ position: { x: 120, y: 10 } });
+  await expect(sameClass).toBeChecked();
+});
+
 test("variant options switch in the panel and on the page", async ({ page }) => {
   await openEditMode(page);
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeVisible();

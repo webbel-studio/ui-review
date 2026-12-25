@@ -13,7 +13,9 @@ React 19 / Next.js（App Router）向けの、開発時だけ使う UI レビュ
 npm i -D @webbel/ui-review
 ```
 
-ルートレイアウトにマウントを置きます。
+ルートレイアウトにマウントを置きます。既存のレイアウトでは import と
+`<UiReviewMount />` の2行を足すだけです。フォント・metadata・CSS import は
+そのまま残してください。
 
 ```tsx
 // app/layout.tsx
@@ -34,13 +36,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 これで「AI に渡す」が依頼文をクリップボードにコピーします。パネルのコードは
 本番ビルドから消えます（packed tgz で Turbopack / webpack 両方を CI 検査）。
 自動操作ブラウザ（`navigator.webdriver`）では自動で隠れるので、E2E 側の
-設定は不要です。
+設定は不要です。Playwright からパネル自体を確認したい場合は `enabled` を
+明示してください（オプション参照）。自動非表示より優先されます。
 
 任意の追加手順：
 
-3. **依頼文をファイルに保存する** — 1 行のルートを追加します。プロジェクト
-   ルート（`.git` を上方向に探索）の `.ui-review/request.md` に保存され、
-   `.ui-review/.gitignore` も自動で作られます。
+3. **依頼文をファイルに保存する** — 1 行のルートを追加します（`src/`
+   構成なら `src/app/...` の下）。保存先はリポジトリルートの
+   `.ui-review/request.md` です。ルートは dev サーバーの作業ディレクトリから
+   上方向に探して最初に `.git` がある場所で、モノレポではアプリのフォルダ
+   ではなくモノレポのルートになります（`.git` がどこにもなければ作業
+   ディレクトリ自体）。`.ui-review/.gitignore` も自動で作られます。
 
    ```ts
    // app/api/dev/ui-review/route.ts
@@ -93,7 +99,7 @@ import { Variant } from "@webbel/ui-review/variant";
   id="post-card-header"
   description="見出しの位置"
   options={{ before: <OldHeader />, after: <NewHeader /> }}
-/>;
+/>
 ```
 
 編集モードにすると枠と切り替えボタンが出ます（パネルの「比較」からも選べます）。
@@ -108,7 +114,7 @@ import { Variant } from "@webbel/ui-review/variant";
   enabled={process.env.UI_REVIEW !== "off"} // 既定：自動操作ブラウザでのみ隠す
   lang="ja" // 既定：ブラウザ言語（ja* なら日本語）
   endpoint="/api/dev/ui-review" // 既定値。false ならコピーのみ
-/>;
+/>
 ```
 
 `basePath` がある場合は `endpoint` に含めてください。環境変数と

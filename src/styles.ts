@@ -19,7 +19,7 @@ export const PANEL_CSS = `
 }
 .uir-group { margin: 0; padding: 6px 0 0; border: 0; border-top: 1px solid var(--uir-line); display: flex; flex-direction: column; gap: 4px; }
 .uir-group legend { padding: 0 4px 0 0; color: var(--uir-mute); font-size: 11px; font-weight: 600; }
-.uir-row { display: grid; grid-template-columns: 56px 1fr 22px; align-items: center; gap: 6px; }
+.uir-row { display: grid; grid-template-columns: 76px 1fr 22px; align-items: center; gap: 6px; }
 .uir-row-label { color: var(--uir-mute); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .uir-row.is-changed .uir-row-label { color: var(--uir-ok); font-weight: 600; }
 .uir-row-control { display: flex; gap: 4px; align-items: center; min-width: 0; }
@@ -80,7 +80,7 @@ export const PANEL_CSS = `
   border: 1px solid var(--uir-line); box-shadow: 0 10px 30px rgba(0,0,0,.35);
 }
 .uir-fab {
-  right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px;
+  right: 16px; bottom: 16px; display: flex; flex-direction: row; align-items: center; gap: 8px;
   padding: 8px 14px; border-radius: 999px;
 }
 .uir-badge { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--uir-accent); font-size: 11px; text-align: center; }
