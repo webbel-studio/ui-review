@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { EDITED, VARIANT_ATTR } from "./constants.js";
+import type { Messages } from "./messages.js";
 import {
   type ReviewState,
   reviewStore,
@@ -15,13 +17,13 @@ interface Area {
   left: number;
   width: number;
   height: number;
-  /** 今の案が何も出していない（印の位置だけを線で示す） */
+  /** Current option renders nothing (shown as a line at the marker) */
   empty: boolean;
 }
 
-/** 案を切り替えられる箇所の位置。<Variant> の印（data-kur-variant）から求める */
+/** 案を切り替えられる箇所の位置。<Variant> の印（data-uir-variant）から求める */
 export function variantArea(id: string): Area | null {
-  const marker = document.querySelector(`[data-kur-variant="${CSS.escape(id)}"]`);
+  const marker = document.querySelector(`[${VARIANT_ATTR}="${CSS.escape(id)}"]`);
   if (!marker) return null;
   const range = document.createRange();
   range.selectNodeContents(marker);
@@ -29,7 +31,7 @@ export function variantArea(id: string): Area | null {
   if (r.width > 0 || r.height > 0) {
     return { id, top: r.top, left: r.left, width: r.width, height: r.height, empty: false };
   }
-  // 何も出していない案：前後の要素の間に線を引く
+  // Empty option: draw a line between the neighbouring elements
   const prev = previousBox(marker);
   const next = nextBox(marker);
   const parent = marker.parentElement?.getBoundingClientRect();
@@ -55,20 +57,22 @@ function nextBox(el: Element): DOMRect | null {
   return null;
 }
 
-/** 編集モードのあいだ、切り替えられる箇所に枠と切り替えボタンを重ねる */
+/** Outlines and switch buttons over variant spots while editing. */
 export function VariantOverlays({
   state,
   variants,
   highlight,
+  t,
 }: {
   state: ReviewState;
   variants: VariantEntry[];
-  /** パネルの一覧でマウスが乗っている版 */
+  /** Variant hovered in the panel list */
   highlight: string | null;
+  t: Messages;
 }) {
   const [areas, setAreas] = useState<Area[]>([]);
 
-  // スクロール・レイアウトの変化に追従する（版は数個なので毎フレーム測っても軽い）
+  // Follow scroll/layout (few variants, so measuring every frame is cheap)
   useEffect(() => {
     let frame = 0;
     let last = "";
@@ -95,7 +99,7 @@ export function VariantOverlays({
         return (
           <div
             key={a.id}
-            className={`kur-variant-area${a.empty ? " is-empty" : ""}${highlight === a.id ? " is-hot" : ""}`}
+            className={`uir-variant-area${a.empty ? " is-empty" : ""}${highlight === a.id ? " is-hot" : ""}`}
             style={{
               top: a.top - 3,
               left: a.left - 3,
@@ -103,9 +107,9 @@ export function VariantOverlays({
               height: a.empty ? 0 : a.height + 6,
             }}
           >
-            <div className={`kur-variant-badge${labelAbove ? "" : " is-inside"}`}>
+            <div className={`uir-variant-badge${labelAbove ? "" : " is-inside"}`}>
               <code title={entry.description}>{entry.id}</code>
-              {a.empty && <small>（この案では非表示）</small>}
+              {a.empty && <small>{t.hiddenInVariant}</small>}
               {variantChoices(state, entry).map((o) => (
                 <button
                   key={o}
@@ -114,7 +118,7 @@ export function VariantOverlays({
                   className={o === chosen ? "is-on" : ""}
                   onClick={() => reviewStore.selectVariant(entry.id, o)}
                 >
-                  {o}
+                  {o === EDITED ? t.edited : o}
                 </button>
               ))}
             </div>

@@ -1,4 +1,10 @@
-/** 要素のスタイルを画面の上だけで試す（インラインの style で上書きする。ファイルは書き換えない） */
+/**
+ * Trial style changes on screen only (inline style overrides; files are
+ * never touched). Labels live in messages.ts so they can be localized.
+ */
+
+import { CLASS_PREFIX, CSS_VAR_PREFIX } from "./constants.js";
+import type { StyleGroupKey, StylePropKey } from "./messages.js";
 
 export type StyleScope = "element" | "class";
 
@@ -6,13 +12,12 @@ export type StyleControl =
   { kind: "color" } | { kind: "length" } | { kind: "choice"; options: string[] } | { kind: "text" };
 
 export interface StyleProp {
-  prop: string;
-  label: string;
+  prop: StylePropKey;
   control: StyleControl;
 }
 
 export interface StyleGroup {
-  label: string;
+  label: StyleGroupKey;
   props: StyleProp[];
 }
 
@@ -21,72 +26,67 @@ const JUSTIFY = ["normal", "flex-start", "center", "flex-end", "space-between", 
 
 export const STYLE_GROUPS: StyleGroup[] = [
   {
-    label: "色",
+    label: "color",
     props: [
-      { prop: "color", label: "文字", control: { kind: "color" } },
-      { prop: "background-color", label: "背景", control: { kind: "color" } },
-      { prop: "border-color", label: "枠線", control: { kind: "color" } },
+      { prop: "color", control: { kind: "color" } },
+      { prop: "background-color", control: { kind: "color" } },
+      { prop: "border-color", control: { kind: "color" } },
     ],
   },
   {
-    label: "文字",
+    label: "text",
     props: [
-      { prop: "font-size", label: "大きさ", control: { kind: "length" } },
+      { prop: "font-size", control: { kind: "length" } },
       {
         prop: "font-weight",
-        label: "太さ",
         control: { kind: "choice", options: ["300", "400", "500", "600", "700", "800"] },
       },
-      { prop: "line-height", label: "行の高さ", control: { kind: "length" } },
+      { prop: "line-height", control: { kind: "length" } },
       {
         prop: "text-align",
-        label: "揃え",
         control: { kind: "choice", options: ["left", "center", "right", "justify"] },
       },
     ],
   },
   {
-    label: "余白・大きさ",
+    label: "spacing",
     props: [
-      { prop: "padding", label: "内側", control: { kind: "text" } },
-      { prop: "margin", label: "外側", control: { kind: "text" } },
-      { prop: "width", label: "幅", control: { kind: "length" } },
-      { prop: "height", label: "高さ", control: { kind: "length" } },
-      { prop: "border-radius", label: "角の丸み", control: { kind: "length" } },
+      { prop: "padding", control: { kind: "text" } },
+      { prop: "margin", control: { kind: "text" } },
+      { prop: "width", control: { kind: "length" } },
+      { prop: "height", control: { kind: "length" } },
+      { prop: "border-radius", control: { kind: "length" } },
     ],
   },
   {
-    label: "並び",
+    label: "layout",
     props: [
       {
         prop: "display",
-        label: "表示",
         control: { kind: "choice", options: ["block", "inline-block", "flex", "grid", "inline"] },
       },
       {
         prop: "flex-direction",
-        label: "向き",
         control: { kind: "choice", options: ["row", "column"] },
       },
-      { prop: "align-items", label: "縦揃え", control: { kind: "choice", options: ALIGN } },
+      { prop: "align-items", control: { kind: "choice", options: ALIGN } },
       {
         prop: "justify-content",
-        label: "横揃え",
         control: { kind: "choice", options: JUSTIFY },
       },
-      { prop: "gap", label: "間隔", control: { kind: "length" } },
+      { prop: "gap", control: { kind: "length" } },
     ],
   },
 ];
 
-/** 選んだ要素と同じクラスを持つ要素をまとめて指すセレクタ（クラスがなければ null） */
+/** Selector for every element sharing the picked element's classes (null when classless) */
 export function classSelector(el: Element): string | null {
-  const classes = [...el.classList].filter((c) => !c.startsWith("kur-"));
+  const classes = [...el.classList].filter((c) => !c.startsWith(CLASS_PREFIX));
   if (classes.length === 0) return null;
   return `${el.tagName.toLowerCase()}${classes.map((c) => `.${CSS.escape(c)}`).join("")}`;
 }
 
-/** 変更を当てる要素たち */
+/** Elements a change applies to */
 export function styleTargets(el: Element, scope: StyleScope): HTMLElement[] {
   const sel = scope === "class" ? classSelector(el) : null;
   if (!sel) return el instanceof HTMLElement ? [el] : [];
@@ -97,7 +97,7 @@ export function styleTargets(el: Element, scope: StyleScope): HTMLElement[] {
   }
 }
 
-/** 上書きする前の style 属性。取り消すときに戻す */
+/** style attribute before overriding, restored on undo */
 const originalStyle = new WeakMap<HTMLElement, string | null>();
 
 export function applyStyle(targets: HTMLElement[], prop: string, value: string | null) {
@@ -119,8 +119,9 @@ export function restoreStyle(targets: HTMLElement[]) {
 }
 
 /**
- * 試したスタイルだけを外す（React が描き直した値は残す）。
- * パネルが当てた値は !important なので、それが残っているものだけを外し、元の style 属性にあった値に戻す
+ * Remove only the trialled styles (values React re-rendered stay).
+ * Panel values are !important, so only those still present are removed and
+ * restored to whatever the original style attribute held.
  */
 export function unapplyStyle(targets: HTMLElement[], props: Record<string, { after: string }>) {
   for (const t of targets) {
@@ -135,7 +136,7 @@ export function unapplyStyle(targets: HTMLElement[], props: Record<string, { aft
   }
 }
 
-/** 上書きの前の値（計算済みの値）。上書き中なら、一度外して読む */
+/** Value before overriding (computed). Temporarily removed to read while overridden. */
 export function computedBefore(el: HTMLElement, prop: string): string {
   const inline = el.style.getPropertyValue(prop);
   const priority = el.style.getPropertyPriority(prop);
@@ -150,7 +151,7 @@ export interface ColorToken {
   value: string;
 }
 
-/** サイトの CSS にある、色の CSS 変数（:root や html・テーマのクラスで定義したもの） */
+/** Color CSS variables in the site's CSS (defined on :root / html / theme classes) */
 export function colorTokens(): ColorToken[] {
   const names = new Set<string>();
   for (const sheet of [...document.styleSheets]) {
@@ -158,14 +159,14 @@ export function colorTokens(): ColorToken[] {
     try {
       rules = sheet.cssRules;
     } catch {
-      continue; // 別オリジンの CSS は読めない
+      continue; // cross-origin CSS is unreadable
     }
     collectVarNames(rules, names);
   }
   const root = getComputedStyle(document.documentElement);
   const tokens: ColorToken[] = [];
   for (const name of names) {
-    if (name.startsWith("--kur-")) continue;
+    if (name.startsWith(CSS_VAR_PREFIX)) continue;
     const value = root.getPropertyValue(name).trim();
     if (value && isColor(value)) tokens.push({ name, value });
   }
@@ -184,11 +185,11 @@ function collectVarNames(rules: CSSRuleList, names: Set<string>) {
 }
 
 function isColor(value: string): boolean {
-  // "0 0% 100%" のような HSL の部品だけの変数も、hsl() に包めば色になる
+  // HSL-component-only variables like "0 0% 100%" become colors when wrapped in hsl()
   return CSS.supports("color", value) && !/^-?\d/.test(value);
 }
 
-/** 色を <input type="color"> に渡せる #rrggbb にする（透明度は落とす） */
+/** Convert a color to #rrggbb for <input type="color"> (alpha dropped) */
 export function toHex(color: string): string {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return "#000000";
@@ -204,7 +205,7 @@ export function toHex(color: string): string {
     .join("")}`;
 }
 
-/** "16px" などの数値を矢印キーで増減する。数値で始まらない値はそのまま */
+/** Step a numeric value like "16px" with arrow keys. Non-numeric values pass through. */
 export function stepLength(value: string, delta: number): string {
   const m = value.trim().match(/^(-?\d*\.?\d+)([a-z%]*)$/i);
   if (!m) return value;

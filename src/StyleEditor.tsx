@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { Messages } from "./messages.js";
 import type { StyleChange } from "./store.js";
 import {
   applyStyle,
@@ -24,16 +25,17 @@ export interface StyleEdit {
 interface Props {
   el: HTMLElement;
   label: string;
-  /** すでに試した変更（開き直したとき） */
+  t: Messages;
+  /** Already-trialled change (when reopened) */
   existing?: StyleChange;
   onChange: (edit: StyleEdit) => void;
   onClose: () => void;
-  /** 対象の要素の位置（枠を描くため。スタイルを変えると動くので毎回知らせる） */
+  /** Target element position (for the outline; reported every change as it moves) */
   onRect?: (rect: DOMRect) => void;
 }
 
-/** 選んだ要素のスタイルを試す窓。値を変えるたびに画面へ当て、onChange で変更の一覧を返す */
-export function StyleEditor({ el, label, existing, onChange, onClose, onRect }: Props) {
+/** Style trial window for the picked element. Applies on every change and reports via onChange. */
+export function StyleEditor({ el, label, t, existing, onChange, onClose, onRect }: Props) {
   const [scope, setScope] = useState<StyleScope>(existing?.scope ?? "element");
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(Object.entries(existing?.props ?? {}).map(([k, v]) => [k, v.after])),
@@ -52,8 +54,8 @@ export function StyleEditor({ el, label, existing, onChange, onClose, onRect }: 
     return befores.current[prop] ?? "";
   };
 
-  // 値か範囲が変わったら画面に当て直し、変更の一覧を返す
-  // biome-ignore lint/correctness/useExhaustiveDependencies: onChange は親が毎回作り直すので含めない
+  // Re-apply and report whenever values or scope change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: onChange is recreated by the parent
   useEffect(() => {
     const targets = styleTargets(el, scope);
     for (const [prop, value] of Object.entries(values)) applyStyle(targets, prop, value);
@@ -67,7 +69,7 @@ export function StyleEditor({ el, label, existing, onChange, onClose, onRect }: 
   }, [el, scope, values]);
 
   const setValue = (prop: string, value: string) => {
-    beforeOf(prop); // 上書きする前の値を先に読む
+    beforeOf(prop); // read the pre-override value first
     setValues((v) => ({ ...v, [prop]: value }));
   };
 
@@ -110,23 +112,25 @@ export function StyleEditor({ el, label, existing, onChange, onClose, onRect }: 
   const top = Math.min(Math.max(8, rect.top), window.innerHeight - 420);
 
   return (
-    <div className="kur-style" style={{ top, left, width }}>
-      <header className="kur-head">
-        <small title="数値は ↑↓ で 1、Shift で 10 ずつ。Esc で閉じる">
-          <code>{label}</code> のスタイル
+    <div className="uir-style" style={{ top, left, width }}>
+      <header className="uir-head">
+        <small title={t.styleHintTitle}>
+          <code>{label}</code>
+          {t.styleOfSuffix}
         </small>
-        <button type="button" className="kur-icon" onClick={onClose} title="閉じる（Esc）">
+        <button type="button" className="uir-icon" onClick={onClose} title={t.closeEsc}>
           ×
         </button>
       </header>
 
       {STYLE_GROUPS.map((g) => (
-        <fieldset key={g.label} className="kur-group">
-          <legend>{g.label}</legend>
+        <fieldset key={g.label} className="uir-group">
+          <legend>{t.styleGroups[g.label]}</legend>
           {g.props.map((p) => (
             <Row
               key={p.prop}
               prop={p}
+              t={t}
               value={values[p.prop] ?? ""}
               placeholder={values[p.prop] === undefined ? currentValue(el, p.prop) : ""}
               changed={values[p.prop] !== undefined}
@@ -138,18 +142,18 @@ export function StyleEditor({ el, label, existing, onChange, onClose, onRect }: 
         </fieldset>
       ))}
 
-      <footer className="kur-style-foot">
-        <label className="kur-check">
+      <footer className="uir-style-foot">
+        <label className="uir-check">
           <input
             type="checkbox"
             checked={scope === "class"}
             disabled={sameClass === 0}
             onChange={(e) => changeScope(e.target.checked ? "class" : "element")}
           />
-          同じクラスの要素すべて{sameClass > 0 && `（${sameClass} 個）`}
+          {t.sameClassAll(sameClass)}
         </label>
-        <button type="button" className="kur-ghost" onClick={resetAll}>
-          すべて戻す
+        <button type="button" className="uir-ghost" onClick={resetAll}>
+          {t.resetAll}
         </button>
       </footer>
     </div>
@@ -162,6 +166,7 @@ function currentValue(el: HTMLElement, prop: string) {
 
 function Row({
   prop,
+  t,
   value,
   placeholder,
   changed,
@@ -170,6 +175,7 @@ function Row({
   onReset,
 }: {
   prop: StyleProp;
+  t: Messages;
   value: string;
   placeholder: string;
   changed: boolean;
@@ -180,34 +186,34 @@ function Row({
   const shown = value || placeholder;
   const c = prop.control;
   return (
-    <div className={`kur-row${changed ? " is-changed" : ""}`}>
-      <span className="kur-row-label" title={prop.prop}>
-        {prop.label}
+    <div className={`uir-row${changed ? " is-changed" : ""}`}>
+      <span className="uir-row-label" title={prop.prop}>
+        {t.styleProps[prop.prop]}
       </span>
-      <div className="kur-row-control">
+      <div className="uir-row-control">
         {c.kind === "color" && (
           <>
             <input
               type="color"
-              className="kur-swatch"
+              className="uir-swatch"
               value={toHex(resolveVar(shown))}
               onChange={(e) => onChange(e.target.value)}
-              aria-label={prop.label}
+              aria-label={t.styleProps[prop.prop]}
             />
             <input
-              className="kur-input"
+              className="uir-input"
               value={value}
               placeholder={placeholder}
               onChange={(e) => onChange(e.target.value)}
             />
             {tokens.length > 0 && (
               <select
-                className="kur-select kur-token"
+                className="uir-select uir-token"
                 value=""
                 onChange={(e) => e.target.value && onChange(`var(${e.target.value})`)}
-                title="サイトの色の変数から選ぶ"
+                title={t.varTitle}
               >
-                <option value="">変数</option>
+                <option value="">{t.varOption}</option>
                 {tokens.map((t) => (
                   <option key={t.name} value={t.name}>
                     {t.name}
@@ -219,7 +225,7 @@ function Row({
         )}
         {(c.kind === "length" || c.kind === "text") && (
           <input
-            className="kur-input"
+            className="uir-input"
             value={value}
             placeholder={placeholder}
             onChange={(e) => onChange(e.target.value)}
@@ -237,7 +243,7 @@ function Row({
         )}
         {c.kind === "choice" &&
           (c.options.length <= 4 ? (
-            <div className="kur-seg">
+            <div className="uir-seg">
               {c.options.map((o) => (
                 <button
                   key={o}
@@ -252,7 +258,7 @@ function Row({
             </div>
           ) : (
             <select
-              className="kur-select"
+              className="uir-select"
               value={c.options.includes(shown) ? shown : ""}
               onChange={(e) => onChange(e.target.value)}
             >
@@ -267,10 +273,10 @@ function Row({
       </div>
       <button
         type="button"
-        className="kur-icon kur-row-reset"
+        className="uir-icon uir-row-reset"
         onClick={onReset}
         disabled={!changed}
-        title="元に戻す"
+        title={t.resetPropTitle}
       >
         ↺
       </button>
@@ -278,7 +284,7 @@ function Row({
   );
 }
 
-/** var(--x) を今の値にする（色の見本に使う） */
+/** Resolve var(--x) to its current value (for the color swatch) */
 function resolveVar(value: string): string {
   const m = value.match(/^var\((--[^),\s]+)/);
   if (!m?.[1]) return value;

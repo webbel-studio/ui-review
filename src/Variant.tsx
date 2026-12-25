@@ -1,27 +1,31 @@
 "use client";
 
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
+import { VARIANT_ATTR } from "./constants.js";
 import { renderedOption, reviewStore } from "./store.js";
 
 export interface VariantProps {
-  /** 版の名前。UI レビューパネルと依頼文に出る（例："post-card-header"） */
+  /** Variant name. Shown in the panel and the request (e.g. "post-card-header") */
   id: string;
-  /** 案の名前 → 中身。最初の案が既定（例：{ before: <Old />, after: <New /> }） */
+  /** Option name → content. The first option is the default (e.g. { before: <Old />, after: <New /> }) */
   options: Record<string, ReactNode>;
-  /** 何を比べているか（パネルに出る） */
+  /** What is being compared (shown in the panel) */
   description?: string;
 }
 
 /**
- * 1 箇所の UI を複数の案で切り替えて比べる（開発時だけ）。
- * どの案を出すかは UI レビューパネルで選ぶ。比べ終わったら AI に確定させ、この部品は消す
- * （残っているとテストが落ちる：`noVariantLeft.test.ts`）。
+ * Switch one spot of UI between several options to compare them (development
+ * only). The option is picked in the UI review panel. When done comparing,
+ * have the AI settle it and delete this component; leftovers are caught by
+ * `npx @webbel/ui-review check`.
+ *
+ * In production the saved selection is ignored and the first option renders.
  */
 export function Variant({ id, options, description }: VariantProps) {
   const names = Object.keys(options);
   const key = names.join("\u0000");
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 案の並びは key で比べる
+  // biome-ignore lint/correctness/useExhaustiveDependencies: option order is compared via key
   useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
     return reviewStore.registerVariant({ id, options: names, description });
@@ -33,14 +37,14 @@ export function Variant({ id, options, description }: VariantProps) {
     () => names[0] ?? "",
   );
 
-  const content = options[chosen] ?? options[names[0] ?? ""] ?? null;
-  // 開発時は、パネルが画面上の場所を見つけられるよう印を付ける（display: contents なので見た目は変わらない）
-  if (process.env.NODE_ENV === "development") {
-    return (
-      <span data-kur-variant={id} style={{ display: "contents" }}>
-        {content}
-      </span>
-    );
+  if (process.env.NODE_ENV !== "development") {
+    return <>{options[names[0] ?? ""] ?? null}</>;
   }
-  return <>{content}</>;
+  const content = options[chosen] ?? options[names[0] ?? ""] ?? null;
+  // In development, mark the spot so the panel can find it (display: contents keeps layout)
+  return (
+    <span {...{ [VARIANT_ATTR]: id }} style={{ display: "contents" }}>
+      {content}
+    </span>
+  );
 }

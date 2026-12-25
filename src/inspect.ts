@@ -1,38 +1,52 @@
-/** 画面の要素から、AI が場所を探せる手がかり（セレクタ・コンポーネント名）を取り出す */
+/** Clues for the AI to locate an element: a CSS selector and component names. */
 
-/** Next.js・React の内部の部品。手がかりにならないので省く */
+import { CLASS_PREFIX } from "./constants.js";
+
+/** Next.js / React internals. Not useful as clues, so they are skipped. */
 const INTERNAL_COMPONENT =
   /^(InnerLayoutRouter|OuterLayoutRouter|LayoutRouter|RenderFromTemplateContext|ScrollAndFocusHandler|InnerScrollAndFocusHandler|RedirectBoundary|RedirectErrorBoundary|HTTPAccessFallbackBoundary|HTTPAccessFallbackErrorBoundary|LoadingBoundary|ErrorBoundary|ErrorBoundaryHandler|NotFoundBoundary|RootErrorBoundary|LinkComponent|Variant|Router|AppRouter|HotReload|ServerRoot|Root|ClientPageRoot|ClientSegmentRoot|SegmentViewNode|SegmentStateProvider|DevRootHTTPAccessFallbackBoundary|AppDevOverlay\w*|ReactDevOverlay|Suspense|Fragment)$/;
 
 interface Fiber {
   type: unknown;
   return: Fiber | null;
-  /** 開発ビルドで React が付ける、サーバーコンポーネントの情報 */
+  /** Server component info React attaches in development builds */
   _debugInfo?: Array<{ name?: unknown }> | null;
 }
 
+/**
+ * Component names around an element, innermost first, read from React's
+ * internal fiber. If that internal shape ever changes this returns what it
+ * could read (possibly nothing) instead of throwing; the selector and text
+ * still locate the spot.
+ */
 export function componentChain(el: Element, max = 4): string[] {
-  const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
-  let fiber = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
   const names: string[] = [];
-  while (fiber && names.length < max) {
-    const candidates = [typeName(fiber.type)];
-    // サーバーコンポーネントはクライアントの木に残らないので、デバッグ情報から名前を拾う
-    for (const info of [...(fiber._debugInfo ?? [])].reverse()) {
-      if (typeof info?.name === "string") candidates.push(info.name);
-    }
-    for (const name of candidates) {
-      if (names.length >= max) break;
-      if (
-        name &&
-        /^[A-Z][A-Za-z0-9]/.test(name) &&
-        !INTERNAL_COMPONENT.test(name) &&
-        names.at(-1) !== name
-      ) {
-        names.push(name);
+  try {
+    const key = Object.keys(el).find((k) => k.startsWith("__reactFiber$"));
+    let fiber = key ? ((el as unknown as Record<string, Fiber>)[key] ?? null) : null;
+    while (fiber && names.length < max) {
+      const candidates = [typeName(fiber.type)];
+      // Server components do not stay in the client tree; pick names from debug info
+      if (Array.isArray(fiber._debugInfo)) {
+        for (const info of [...fiber._debugInfo].reverse()) {
+          if (typeof info?.name === "string") candidates.push(info.name);
+        }
       }
+      for (const name of candidates) {
+        if (names.length >= max) break;
+        if (
+          name &&
+          /^[A-Z][A-Za-z0-9]/.test(name) &&
+          !INTERNAL_COMPONENT.test(name) &&
+          names.at(-1) !== name
+        ) {
+          names.push(name);
+        }
+      }
+      fiber = fiber.return;
     }
-    fiber = fiber.return;
+  } catch {
+    // Fall through with whatever was collected
   }
   return names;
 }
@@ -43,13 +57,21 @@ function typeName(type: unknown): string | null {
     return t.displayName || t.name || null;
   }
   if (type && typeof type === "object") {
-    // Context の Provider・Consumer は部品の名前ではない
+    // Context providers/consumers are not component names
     if ("_context" in type || "Provider" in type) return null;
-    // memo・forwardRef
+    // memo / forwardRef
     const t = type as { displayName?: string; type?: unknown; render?: unknown };
     return t.displayName ?? typeName(t.type ?? t.render);
   }
   return null;
+}
+
+/** Escape a value for use inside a quoted CSS attribute selector. */
+export function escapeAttrValue(value: string): string {
+  return value.replace(/["\\\n\r\f]/g, (ch) => {
+    if (ch === '"' || ch === "\\") return `\\${ch}`;
+    return `\\${ch.codePointAt(0)?.toString(16)} `;
+  });
 }
 
 export function cssSelector(el: Element, maxDepth = 5): string {
@@ -62,11 +84,11 @@ export function cssSelector(el: Element, maxDepth = 5): string {
       break;
     }
     if (testId) {
-      parts.unshift(`[data-testid="${testId}"]`);
+      parts.unshift(`[data-testid="${escapeAttrValue(testId)}"]`);
       break;
     }
     let part = node.tagName.toLowerCase();
-    const cls = [...node.classList].find((c) => !c.startsWith("kur-"));
+    const cls = [...node.classList].find((c) => !c.startsWith(CLASS_PREFIX));
     if (cls) part += `.${CSS.escape(cls)}`;
     const parent: Element | null = node.parentElement;
     if (parent) {
@@ -79,9 +101,21 @@ export function cssSelector(el: Element, maxDepth = 5): string {
   return parts.join(" > ");
 }
 
-/** 直下に文字を持つ要素か（その場で書き換えられるか） */
+/** Whether the element has direct text children. */
 export function hasOwnText(el: Element): boolean {
   return [...el.childNodes].some(
     (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "",
   );
+}
+
+/**
+ * Whether the element contains only text (no child elements), so it can be
+ * rewritten in place. Mixed content like `text <strong>bold</strong>` is not
+ * editable: restoring textContent would drop the child elements, and
+ * re-applying after reload would duplicate text. Those get an instruction
+ * note instead.
+ */
+export function isTextOnly(el: Element): boolean {
+  if (el.children.length > 0) return false;
+  return (el.textContent ?? "").trim() !== "";
 }
