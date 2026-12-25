@@ -52,7 +52,7 @@ describe("componentChain", () => {
 
   it("does not throw on a malformed fiber", () => {
     const el = element("<div>x</div>") as unknown as Record<string, unknown>;
-    el["__reactFiber$test"] = {
+    el.__reactFiber$test = {
       type: 42,
       return: { type: null, return: "junk", _debugInfo: "no" },
     };
@@ -61,7 +61,7 @@ describe("componentChain", () => {
 
   it("collects component names and skips internals", () => {
     const el = element("<div>x</div>") as unknown as Record<string, unknown>;
-    el["__reactFiber$test"] = {
+    el.__reactFiber$test = {
       type: PostCard,
       _debugInfo: [{ name: "ServerTitle" }],
       return: { type: PostList, return: { type: { displayName: "Suspense" }, return: null } },
