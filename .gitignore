@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.next/
+.ui-review/
+test-results/
+playwright-report/
+*.tgz
+.DS_Store
+next-env.d.ts
+
+# Written by next dev/build
+examples/next/AGENTS.md
+examples/next/CLAUDE.md

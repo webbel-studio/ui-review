@@ -1,15 +1,86 @@
 {
-  "name": "@knit/ui-review",
-  "version": "0.0.0",
-  "private": true,
-  "description": "開発サーバーで画面の文言を試し書きし、案を比べ、結果を AI に渡す開発補助（本番ビルドには入らない）",
+  "name": "@webbel/ui-review",
+  "version": "0.1.0",
+  "description": "Dev-only UI review panel for React/Next.js: trial-edit copy and styles on the page, compare variants, and hand the result to your AI coding agent.",
   "type": "module",
+  "license": "MIT",
+  "author": "Shu Nagumo",
+  "homepage": "https://github.com/webbel-studio/ui-review#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webbel-studio/ui-review.git"
+  },
+  "bugs": {
+    "url": "https://github.com/webbel-studio/ui-review/issues"
+  },
+  "keywords": [
+    "ui-review",
+    "devtools",
+    "nextjs",
+    "react",
+    "ai",
+    "design-review"
+  ],
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "AI.md",
+    "CHANGELOG.md",
+    "README.ja.md"
+  ],
+  "bin": {
+    "webbel-ui-review": "./dist/cli.js"
+  },
   "exports": {
-    ".": "./src/index.ts",
-    "./server": "./src/server.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./variant": {
+      "types": "./dist/Variant.d.ts",
+      "default": "./dist/Variant.js"
+    },
+    "./server": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    }
   },
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "examples/next"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm run test",
+    "check:production": "node scripts/check-production.mjs",
+    "e2e": "playwright test",
+    "example": "npm --workspace examples/next run dev",
+    "prepack": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\" && npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^31.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^5.0.0"
   }
 }

@@ -2,32 +2,30 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { NotePins } from "./NotePins";
-import { StyleEditor } from "./StyleEditor";
-import { VariantOverlays } from "./VariantOverlays";
-import { componentChain, cssSelector, hasOwnText } from "./inspect";
+import { CLASS_PREFIX, EDITED, ROOT_ATTR, VARIANT_ATTR } from "./constants.js";
+import { componentChain, cssSelector, isTextOnly } from "./inspect.js";
+import { getMessages, type Lang, type Messages } from "./messages.js";
+import { NotePins } from "./NotePins.js";
+import { buildPrompt } from "./prompt.js";
+import { StyleEditor } from "./StyleEditor.js";
 import {
-  EDITED,
   type ElementInfo,
   type NoteChange,
   type ReviewChange,
-  type StyleChange,
-  buildPrompt,
   reviewStore,
+  type StyleChange,
   selectedOption,
   variantChoices,
-} from "./store";
-import { applyStyle, restoreStyle, styleTargets, unapplyStyle } from "./styleEdit";
-import { PANEL_CSS } from "./styles";
-
-/** パネル自身の要素。編集モードのクリックやホバーの対象から外す */
-const ROOT_ATTR = "data-knit-ui-review";
+} from "./store.js";
+import { applyStyle, restoreStyle, styleTargets, unapplyStyle } from "./styleEdit.js";
+import { PANEL_CSS } from "./styles.js";
+import { VariantOverlays } from "./VariantOverlays.js";
 
 interface NoteDraft {
   el: Element;
   rect: DOMRect;
   text: string;
-  /** 書いた指示を直すときの、その指示 */
+  /** The instruction being edited, when reopening one */
   edit?: NoteChange;
 }
 
@@ -56,7 +54,19 @@ function isMac() {
   return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 }
 
-export function UiReviewPanel() {
+/**
+ * Nearest HTML element at or above the target. Clicks on SVG icons land on
+ * SVGElement, which is not an HTMLElement; without this they would slip past
+ * edit mode and follow the surrounding link.
+ */
+function resolveHtmlElement(target: EventTarget | null): HTMLElement | null {
+  let node = target instanceof Element ? target : null;
+  while (node && !(node instanceof HTMLElement)) node = node.parentElement;
+  return node;
+}
+
+export function UiReviewPanel({ lang, endpoint }: { lang: Lang; endpoint: string | false }) {
+  const t = getMessages(lang);
   const state = useSyncExternalStore(reviewStore.subscribe, reviewStore.get, reviewStore.get);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -69,41 +79,15 @@ export function UiReviewPanel() {
   const [toast, setToast] = useState<string | null>(null);
   const activeEdit = useRef<{ el: HTMLElement; startText: string } | null>(null);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((message: string, durationMs = 2600) => {
     setToast(message);
-    window.setTimeout(() => setToast((t) => (t === message ? null : t)), 2600);
+    window.setTimeout(
+      () => setToast((current) => (current === message ? null : current)),
+      durationMs,
+    );
   }, []);
 
-  // 再読み込みの後も、同じ画面の変更を画面に当て直す
-  useEffect(() => {
-    const t = window.setTimeout(() => reapplyChanges(() => true), 300);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  // 比較の案を切り替えたとき：「編集後」なら画面での変更を当て直し、ほかの案なら外す
-  // （案が作り直されると変更は消え、同じ形の案だと React が要素を使い回して変更が残るため、どちらも明示的に揃える）
-  const variantKey = JSON.stringify(
-    state.variants
-      .filter((v) => state.changes.some((c) => c.variant?.id === v.id))
-      .map((v) => [v.id, selectedOption(state, v)]),
-  );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 選択が変わったときだけ動かす
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const { changes, selection } = reviewStore.get();
-      reapplyChanges((c) => !!c.variant);
-      for (const c of changes) {
-        if (!c.variant || selection[c.variant.id] === EDITED || c.url !== currentUrl()) continue;
-        const el = elementsById.get(c.id) ?? safeQuery(c.selector);
-        if (!el?.isConnected) continue;
-        if (c.kind === "text" && el.textContent?.trim() === c.after) replaceOwnText(el, c.before);
-        if (c.kind === "style") unapplyStyle(styleTargets(el, c.scope), c.props);
-      }
-    }, 30);
-    return () => window.clearTimeout(t);
-  }, [variantKey]);
-
-  /** 画面での変更を当て直す（版の中の変更は、その版で「編集後」を選んでいるときだけ） */
+  /** Re-apply trial changes to the screen (variant changes only while "edited" is selected) */
   const reapplyChanges = useCallback((filter: (c: ReviewChange) => boolean) => {
     const { changes, selection } = reviewStore.get();
     for (const c of changes) {
@@ -120,14 +104,44 @@ export function UiReviewPanel() {
       }
       if (c.kind !== "text") continue;
       const el = safeQuery(c.selector);
-      if (!el || !hasOwnText(el) || el.textContent?.trim() !== c.before.trim()) continue;
+      if (!el || !isTextOnly(el) || el.textContent?.trim() !== c.before.trim()) continue;
       replaceOwnText(el, c.after);
       elementIds.set(el, c.id);
       elementsById.set(c.id, el);
     }
   }, []);
 
-  // --- その場での書き換え ---
+  // Re-apply this screen's changes after a reload
+  useEffect(() => {
+    const timer = window.setTimeout(() => reapplyChanges(() => true), 300);
+    return () => window.clearTimeout(timer);
+  }, [reapplyChanges]);
+
+  // When a variant option switches: re-apply trial changes for "edited", remove
+  // them for other options (a rebuilt option loses them, a same-shaped one
+  // keeps the DOM and would keep them, so both directions are made explicit)
+  const variantKey = JSON.stringify(
+    state.variants
+      .filter((v) => state.changes.some((c) => c.variant?.id === v.id))
+      .map((v) => [v.id, selectedOption(state, v)]),
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run only when the selection changes
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const { changes, selection } = reviewStore.get();
+      reapplyChanges((c) => !!c.variant);
+      for (const c of changes) {
+        if (!c.variant || selection[c.variant.id] === EDITED || c.url !== currentUrl()) continue;
+        const el = elementsById.get(c.id) ?? safeQuery(c.selector);
+        if (!el?.isConnected) continue;
+        if (c.kind === "text" && el.textContent?.trim() === c.after) replaceOwnText(el, c.before);
+        if (c.kind === "style") unapplyStyle(styleTargets(el, c.scope), c.props);
+      }
+    }, 30);
+    return () => window.clearTimeout(timer);
+  }, [variantKey]);
+
+  // --- In-place rewriting (text-only elements; mixed content gets a note) ---
 
   const finishEdit = useCallback((commit: boolean) => {
     const current = activeEdit.current;
@@ -135,7 +149,7 @@ export function UiReviewPanel() {
     activeEdit.current = null;
     const { el, startText } = current;
     el.removeAttribute("contenteditable");
-    el.classList.remove("kur-editing");
+    el.classList.remove("uir-editing");
     const after = (el.textContent ?? "").trim();
     if (!commit) {
       el.textContent = startText;
@@ -170,7 +184,7 @@ export function UiReviewPanel() {
       } catch {
         el.contentEditable = "true";
       }
-      el.classList.add("kur-editing");
+      el.classList.add("uir-editing");
       el.focus();
       const range = document.createRange();
       range.selectNodeContents(el);
@@ -181,7 +195,7 @@ export function UiReviewPanel() {
     [finishEdit],
   );
 
-  // --- 編集モードのイベント ---
+  // --- Edit-mode events ---
 
   useEffect(() => {
     if (!editing) {
@@ -191,28 +205,29 @@ export function UiReviewPanel() {
     const altKey = isMac() ? "⌥" : "Alt";
 
     const onMove = (e: MouseEvent) => {
-      if (inPanel(e.target) || !(e.target instanceof Element)) {
+      const el = inPanel(e.target) ? null : resolveHtmlElement(e.target);
+      if (!el) {
         setHover(null);
         return;
       }
-      const el = e.target;
       const name = componentChain(el, 1)[0];
-      const action = hasOwnText(el) ? "クリックで書き換え" : "クリックで指示";
-      const label = `${name ? `${name} · ` : ""}${action}・${altKey}+クリックでスタイル`;
+      const action = isTextOnly(el) ? t.hoverRewrite : t.hoverNote;
+      const label = `${name ? `${name} · ` : ""}${action} · ${t.hoverStyle(altKey)}`;
       setHover({ rect: el.getBoundingClientRect(), label });
     };
 
     const onClick = (e: MouseEvent) => {
-      if (inPanel(e.target) || !(e.target instanceof HTMLElement)) return;
-      const el = e.target;
-      if (activeEdit.current?.el === el) return; // 書き換え中のカーソル移動
+      if (inPanel(e.target)) return;
+      const el = resolveHtmlElement(e.target);
+      if (!el) return;
+      if (activeEdit.current?.el === el) return; // cursor move while rewriting
       e.preventDefault();
       e.stopPropagation();
       if (e.altKey) {
         finishEdit(true);
         setNote(null);
         setStyleEl(el);
-      } else if (!e.shiftKey && hasOwnText(el)) {
+      } else if (!e.shiftKey && isTextOnly(el)) {
         setNote(null);
         startEdit(el);
       } else {
@@ -221,7 +236,7 @@ export function UiReviewPanel() {
       }
     };
 
-    // リンクやボタンの動作を止める（mousedown でフォーカスが移るのも止める）
+    // Stop link/button activation (and focus moving on mousedown)
     const swallow = (e: Event) => {
       if (inPanel(e.target)) return;
       if (activeEdit.current && e.target === activeEdit.current.el) return;
@@ -245,19 +260,19 @@ export function UiReviewPanel() {
     document.addEventListener("mousedown", swallow, true);
     document.addEventListener("submit", swallow, true);
     document.addEventListener("keydown", onKey, true);
-    document.documentElement.classList.add("kur-edit-mode");
+    document.documentElement.classList.add("uir-edit-mode");
     return () => {
       document.removeEventListener("mousemove", onMove, true);
       document.removeEventListener("click", onClick, true);
       document.removeEventListener("mousedown", swallow, true);
       document.removeEventListener("submit", swallow, true);
       document.removeEventListener("keydown", onKey, true);
-      document.documentElement.classList.remove("kur-edit-mode");
+      document.documentElement.classList.remove("uir-edit-mode");
       finishEdit(true);
     };
-  }, [editing, startEdit, finishEdit]);
+  }, [editing, startEdit, finishEdit, t]);
 
-  // --- ショートカット：Alt+E で編集モード、Esc で抜ける ---
+  // --- Shortcut: Alt+E toggles edit mode, Esc leaves it ---
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -273,38 +288,43 @@ export function UiReviewPanel() {
     return () => window.removeEventListener("keydown", onKey);
   }, [note, styleEl]);
 
-  // --- 書き出し ---
+  // --- Export ---
 
   const sendToAi = useCallback(async () => {
     finishEdit(true);
-    const prompt = buildPrompt(reviewStore.get());
+    const prompt = buildPrompt(reviewStore.get(), lang);
     let copied = false;
     try {
       await navigator.clipboard.writeText(prompt);
       copied = true;
     } catch {
-      // クリップボードが使えなくてもファイルには残す
+      // Even without clipboard access, the file copy remains
     }
     let saved: string | null = null;
-    try {
-      const res = await fetch("/api/dev/ui-review", {
-        method: "POST",
-        headers: { "content-type": "text/markdown" },
-        body: prompt,
-      });
-      if (res.ok) saved = ((await res.json()) as { path: string }).path;
-    } catch {
-      // 保存できなくてもコピーは済んでいる
+    // null = no save attempted or copy-only (404: no route, a supported
+    // setup). A string = the save failed and any existing request file is
+    // stale; that must not look like copy-only success.
+    let saveError: string | null = null;
+    if (endpoint !== false) {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "content-type": "text/markdown" },
+          body: prompt,
+        });
+        if (res.ok) saved = ((await res.json()) as { path: string }).path;
+        else if (res.status !== 404) saveError = String(res.status);
+      } catch {
+        saveError = "network error";
+      }
     }
-    if (copied && saved)
-      showToast(
-        `コピーしました（${saved} にも保存）。AI に貼るか「${saved} を読んで直して」と伝えてください`,
-      );
-    else if (copied) showToast("依頼文をコピーしました。AI に貼ってください");
-    else if (saved)
-      showToast(`${saved} に保存しました。AI に「${saved} を読んで直して」と伝えてください`);
-    else showToast("書き出せませんでした");
-  }, [finishEdit, showToast]);
+    if (saveError && copied) showToast(t.toastSaveFailed(saveError), 8000);
+    else if (saveError) showToast(t.toastCopyAndSaveFailed(saveError), 8000);
+    else if (copied && saved) showToast(t.toastCopiedSaved(saved));
+    else if (copied) showToast(t.toastCopied);
+    else if (saved) showToast(t.toastSaved(saved));
+    else showToast(t.toastFailed);
+  }, [finishEdit, showToast, lang, endpoint, t]);
 
   const removeChange = (c: ReviewChange) => {
     const el = elementsById.get(c.id);
@@ -324,15 +344,15 @@ export function UiReviewPanel() {
     reviewStore.clearChanges();
   };
 
-  /** 変更を開いて直す：指示は指示の窓、スタイルはスタイルの窓、文言はその場の書き換え */
+  /** Open a change to edit it: note window, style window, or in-place rewrite */
   const openChange = (c: ReviewChange) => {
     if (c.url !== currentUrl()) {
-      showToast(`この変更は別の画面（${c.url}）のものです`);
+      showToast(t.toastOtherScreen(c.url));
       return;
     }
     const el = findElement(c);
     if (!el) {
-      showToast("この画面で要素が見つかりません（比較で別の案を出しているかもしれません）");
+      showToast(t.toastNotFound);
       return;
     }
     el.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -340,7 +360,7 @@ export function UiReviewPanel() {
     if (c.kind === "note") {
       setStyleEl(null);
       setNote({ el, rect: el.getBoundingClientRect(), text: c.text, edit: c });
-      // スクロールが終わってから窓の位置を合わせ直す
+      // Re-align the window after scrolling settles
       window.setTimeout(
         () =>
           setNote((n) => (n?.edit?.id === c.id ? { ...n, rect: el.getBoundingClientRect() } : n)),
@@ -349,7 +369,7 @@ export function UiReviewPanel() {
     } else if (c.kind === "style" && el instanceof HTMLElement) {
       setNote(null);
       setStyleEl(el);
-    } else if (c.kind === "text" && el instanceof HTMLElement) {
+    } else if (c.kind === "text" && el instanceof HTMLElement && isTextOnly(el)) {
       setNote(null);
       setEditing(true);
       window.setTimeout(() => startEdit(el), 0);
@@ -368,7 +388,7 @@ export function UiReviewPanel() {
   const mod = isMac() ? "⌥" : "Alt";
 
   return createPortal(
-    <div {...{ [ROOT_ATTR]: "" }} className="kur-root">
+    <div {...{ [ROOT_ATTR]: "" }} className="uir-root">
       <style>{PANEL_CSS}</style>
 
       {hover && !note && <Box rect={hover.rect} label={hover.label} />}
@@ -389,6 +409,7 @@ export function UiReviewPanel() {
           state={state}
           variants={editing ? state.variants : state.variants.filter((v) => v.id === hotVariant)}
           highlight={hotVariant}
+          t={t}
         />
       )}
 
@@ -397,13 +418,14 @@ export function UiReviewPanel() {
           key={idFor(styleEl)}
           el={styleEl}
           label={elementLabel(styleEl)}
-          onRect={setStyleRect}
+          t={t}
           existing={reviewStore
             .get()
             .changes.find(
               (c): c is StyleChange => c.kind === "style" && c.id === `${idFor(styleEl)}-style`,
             )}
           onClose={() => setStyleEl(null)}
+          onRect={setStyleRect}
           onChange={({ scope, props }) => {
             const id = `${idFor(styleEl)}-style`;
             if (Object.keys(props).length === 0) {
@@ -416,7 +438,7 @@ export function UiReviewPanel() {
               scope,
               props,
               text: (styleEl.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80),
-              classes: [...styleEl.classList].filter((c) => !c.startsWith("kur-")).join(" "),
+              classes: [...styleEl.classList].filter((c) => !c.startsWith(CLASS_PREFIX)).join(" "),
               viewportWidth: window.innerWidth,
               url: currentUrl(),
               selector: cssSelector(styleEl),
@@ -429,6 +451,7 @@ export function UiReviewPanel() {
       {note && (
         <NotePopover
           draft={note}
+          t={t}
           onCancel={() => setNote(null)}
           onDelete={
             note.edit
@@ -462,14 +485,14 @@ export function UiReviewPanel() {
       )}
 
       {open ? (
-        <section className="kur-panel" aria-label="UI レビュー">
-          <header className="kur-head">
-            <strong>UI レビュー</strong>
+        <section className="uir-panel" aria-label={t.title}>
+          <header className="uir-head">
+            <strong>{t.title}</strong>
             <button
               type="button"
-              className="kur-icon"
+              className="uir-icon"
               onClick={() => setOpen(false)}
-              title="閉じる"
+              title={t.close}
             >
               ×
             </button>
@@ -477,30 +500,30 @@ export function UiReviewPanel() {
 
           <button
             type="button"
-            className={`kur-toggle${editing ? " is-on" : ""}`}
+            className={`uir-toggle${editing ? " is-on" : ""}`}
             onClick={() => setEditing((v) => !v)}
           >
-            <span className="kur-dot" />
-            {editing ? "編集モード中" : "編集モードにする"}
+            <span className="uir-dot" />
+            {editing ? t.editing : t.editMode}
             <kbd>{mod}+E</kbd>
           </button>
           {editing && (
-            <p className="kur-hint">
-              文字をクリックで書き換え（Enter で確定・Esc で取り消し）。
+            <p className="uir-hint">
+              {t.hintRewrite}
               <br />
-              Shift+クリックで、その要素への指示を書く。
+              {t.hintNote}
               <br />
-              {mod}+クリックで、色・文字・余白・並びを試す。
+              {t.hintStyle(mod)}
             </p>
           )}
 
-          <h3 className="kur-h">
-            変更 {state.changes.length > 0 && <span>{state.changes.length}</span>}
+          <h3 className="uir-h">
+            {t.changes} {state.changes.length > 0 && <span>{state.changes.length}</span>}
           </h3>
           {state.changes.length === 0 ? (
-            <p className="kur-empty">まだありません</p>
+            <p className="uir-empty">{t.noChanges}</p>
           ) : (
-            <ul className="kur-list">
+            <ul className="uir-list">
               {state.changes.map((c) => (
                 <li
                   key={c.id}
@@ -509,9 +532,9 @@ export function UiReviewPanel() {
                 >
                   <button
                     type="button"
-                    className="kur-item kur-item-btn"
+                    className="uir-item uir-item-btn"
                     onClick={() => openChange(c)}
-                    title="押すと開いて直せます"
+                    title={t.openChangeTitle}
                   >
                     {c.kind === "text" ? (
                       <>
@@ -527,28 +550,28 @@ export function UiReviewPanel() {
                             .join(" / ")}
                         </span>
                         <small>
-                          {truncate(c.text, 40) || "（文字なし）"}
-                          {c.scope === "class" && "・同じクラスすべて"}
+                          {truncate(c.text, 40) || t.noText}
+                          {c.scope === "class" && t.sameClassSuffix}
                         </small>
                       </>
                     ) : (
                       <>
                         <span>
-                          <span className="kur-pin-inline">{noteNumber(state.changes, c.id)}</span>{" "}
+                          <span className="uir-pin-inline">{noteNumber(state.changes, c.id)}</span>{" "}
                           {c.note}
                         </span>
                         <small>{truncate(c.text, 40)}</small>
                       </>
                     )}
-                    <small className="kur-meta">
+                    <small className="uir-meta">
                       {c.components[0] ?? "?"} · {c.url}
                     </small>
                   </button>
                   <button
                     type="button"
-                    className="kur-icon"
+                    className="uir-icon"
                     onClick={() => removeChange(c)}
-                    title="取り消す"
+                    title={t.removeChangeTitle}
                   >
                     ×
                   </button>
@@ -557,31 +580,28 @@ export function UiReviewPanel() {
             </ul>
           )}
 
-          <h3 className="kur-h">
-            比較 {state.variants.length > 0 && <span>{state.variants.length}</span>}
+          <h3 className="uir-h">
+            {t.compare} {state.variants.length > 0 && <span>{state.variants.length}</span>}
           </h3>
-          {state.variants.length > 0 && !editing && (
-            <p className="kur-hint">
-              編集モードにすると、切り替えられる箇所に枠が出て、その場で切り替えられます。
-            </p>
-          )}
+          {state.variants.length > 0 && !editing && <p className="uir-hint">{t.compareHint}</p>}
           {state.variants.length === 0 ? (
-            <p className="kur-empty">
-              この画面に <code>&lt;Variant&gt;</code> はありません。AI
-              に「旧版も残して比較できるように直して」と頼むと、ここに出ます。
+            <p className="uir-empty">
+              {t.noVariantPrefix}
+              <code>&lt;Variant&gt;</code>
+              {t.noVariantSuffix}
             </p>
           ) : (
-            <ul className="kur-list">
+            <ul className="uir-list">
               {state.variants.map((v) => {
                 const chosen = selectedOption(state, v);
                 return (
                   <li
                     key={v.id}
-                    className="kur-variant"
+                    className="uir-variant"
                     onMouseEnter={() => {
                       setHotVariant(v.id);
                       document
-                        .querySelector(`[data-kur-variant="${CSS.escape(v.id)}"]`)
+                        .querySelector(`[${VARIANT_ATTR}="${CSS.escape(v.id)}"]`)
                         ?.firstElementChild?.scrollIntoView({
                           block: "nearest",
                           behavior: "smooth",
@@ -589,10 +609,10 @@ export function UiReviewPanel() {
                     }}
                     onMouseLeave={() => setHotVariant(null)}
                   >
-                    <div className="kur-item">
+                    <div className="uir-item">
                       <code>{v.id}</code>
                       {v.description && <small>{v.description}</small>}
-                      <div className="kur-seg" aria-label={v.id}>
+                      <div className="uir-seg">
                         {variantChoices(state, v).map((o) => (
                           <button
                             key={o}
@@ -601,7 +621,7 @@ export function UiReviewPanel() {
                             className={o === chosen ? "is-on" : ""}
                             onClick={() => reviewStore.selectVariant(v.id, o)}
                           >
-                            {o}
+                            {o === EDITED ? t.edited : o}
                           </button>
                         ))}
                       </div>
@@ -612,35 +632,35 @@ export function UiReviewPanel() {
             </ul>
           )}
 
-          <footer className="kur-foot">
-            <button type="button" className="kur-primary" onClick={sendToAi} disabled={total === 0}>
-              AI に渡す
+          <footer className="uir-foot">
+            <button type="button" className="uir-primary" onClick={sendToAi} disabled={total === 0}>
+              {t.sendToAi}
             </button>
             <button
               type="button"
-              className="kur-ghost"
+              className="uir-ghost"
               onClick={clearAll}
               disabled={state.changes.length === 0}
             >
-              変更をクリア
+              {t.clearChanges}
             </button>
           </footer>
         </section>
       ) : (
         <button
           type="button"
-          className="kur-fab"
+          className="uir-fab"
           onClick={() => setOpen(true)}
-          title={`UI レビュー（${mod}+E で編集モード）`}
+          title={t.fabTitle(mod)}
         >
-          <span className={`kur-dot${editing ? " is-on" : ""}`} />
-          UI レビュー
-          {total > 0 && <span className="kur-badge">{total}</span>}
+          <span className={`uir-dot${editing ? " is-on" : ""}`} />
+          {t.title}
+          {total > 0 && <span className="uir-badge">{total}</span>}
         </button>
       )}
 
       {toast && (
-        <output className="kur-toast" aria-live="polite">
+        <output className="uir-toast" aria-live="polite">
           {toast}
         </output>
       )}
@@ -652,7 +672,7 @@ export function UiReviewPanel() {
 function Box({ rect, label, tone }: { rect: DOMRect; label?: string; tone?: "focus" }) {
   return (
     <div
-      className={`kur-box${tone === "focus" ? " is-focus" : ""}`}
+      className={`uir-box${tone === "focus" ? " is-focus" : ""}`}
       style={{
         top: rect.top - 2,
         left: rect.left - 2,
@@ -660,21 +680,23 @@ function Box({ rect, label, tone }: { rect: DOMRect; label?: string; tone?: "foc
         height: rect.height + 4,
       }}
     >
-      {label && <span className="kur-box-label">{label}</span>}
+      {label && <span className="uir-box-label">{label}</span>}
     </div>
   );
 }
 
 function NotePopover({
   draft,
+  t,
   onSubmit,
   onCancel,
   onDelete,
 }: {
   draft: NoteDraft;
+  t: Messages;
   onSubmit: (text: string) => void;
   onCancel: () => void;
-  /** 書いた指示を直しているときだけ */
+  /** When editing an existing instruction */
   onDelete?: () => void;
 }) {
   const [text, setText] = useState(draft.edit?.note ?? "");
@@ -685,15 +707,15 @@ function NotePopover({
   const top = Math.min(draft.rect.bottom + 8, window.innerHeight - 160);
   const left = Math.min(Math.max(draft.rect.left, 8), window.innerWidth - 328);
   return (
-    <div className="kur-note" style={{ top, left }}>
+    <div className="uir-note" style={{ top, left }}>
       <small>
-        {draft.edit ? "指示を直す" : "指示を書く"}：<code>{elementLabel(draft.el)}</code>
+        {draft.edit ? t.noteEdit : t.noteWrite}：<code>{elementLabel(draft.el)}</code>
       </small>
       <textarea
-        // biome-ignore lint/a11y/noAutofocus: 開いたらすぐ書けるように
+        // biome-ignore lint/a11y/noAutofocus: ready to type as soon as it opens
         autoFocus
         value={text}
-        placeholder="例：もう少し余白を詰める / ボタンを主色に"
+        placeholder={t.notePlaceholder}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -706,29 +728,27 @@ function NotePopover({
           }
         }}
       />
-      <div className="kur-note-foot">
-        <small className="kur-meta">
-          Enter で{draft.edit ? "保存" : "追加"}・Shift+Enter で改行・Esc で閉じる
-        </small>
+      <div className="uir-note-foot">
+        <small className="uir-meta">{draft.edit ? t.noteEnterSave : t.noteEnterAdd}</small>
         {onDelete && (
-          <button type="button" className="kur-ghost kur-danger" onClick={onDelete}>
-            削除
+          <button type="button" className="uir-ghost uir-danger" onClick={onDelete}>
+            {t.delete}
           </button>
         )}
         <button
           type="button"
-          className="kur-primary kur-small"
+          className="uir-primary uir-small"
           onClick={save}
           disabled={!text.trim() && !onDelete}
         >
-          {draft.edit ? "保存" : "追加"}
+          {draft.edit ? t.save : t.add}
         </button>
       </div>
     </div>
   );
 }
 
-/** 変更の要素（記録した要素、なければセレクタで探す） */
+/** Element for a change (recorded element, else found by selector) */
 function findElement(c: ReviewChange): Element | null {
   const known = elementsById.get(c.id) ?? elementsById.get(c.id.replace(/-(style|note-.+)$/, ""));
   if (known?.isConnected) return known;
@@ -737,21 +757,21 @@ function findElement(c: ReviewChange): Element | null {
   return found;
 }
 
-/** 指示の通し番号（画面のピンと一覧で同じ番号） */
+/** Instruction number (same in the pins and the list) */
 function noteNumber(changes: ReviewChange[], id: string): number {
   return changes.filter((c) => c.kind === "note").findIndex((c) => c.id === id) + 1;
 }
 
-/** 要素の短い名前（h1.hx-page-title など） */
+/** Short element name (e.g. h1.page-title) */
 function elementLabel(el: Element): string {
-  const cls = [...el.classList].find((c) => !c.startsWith("kur-"));
+  const cls = [...el.classList].find((c) => !c.startsWith(CLASS_PREFIX));
   return `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ""}`;
 }
 
-/** 要素を囲む <Variant> と、いま出ている案 */
+/** The <Variant> wrapping an element and the option currently showing */
 function variantOf(el: Element): ElementInfo["variant"] {
-  const marker = el.closest("[data-kur-variant]");
-  const id = marker?.getAttribute("data-kur-variant");
+  const marker = el.closest(`[${VARIANT_ATTR}]`);
+  const id = marker?.getAttribute(VARIANT_ATTR);
   if (!id) return undefined;
   const s = reviewStore.get();
   const entry = s.variants.find((v) => v.id === id);
@@ -771,8 +791,9 @@ function baseOf(id: string): string | null {
 }
 
 /**
- * 画面の見た目を変える変更（文言・スタイル）を記録する。版の中なら、その版を「編集後」に切り替える
- * （同じ案を描いたままなので、React は DOM を作り直さず、変更は残る）
+ * Record a visible change (copy or style). Inside a variant, switch that
+ * variant to the "edited" pseudo-option (the same option keeps rendering, so
+ * React does not rebuild the DOM and the change stays).
  */
 function recordVisible(change: ReviewChange) {
   const el = elementsById.get(change.id.replace(/-style$/, "")) ?? null;
@@ -791,7 +812,7 @@ function safeQuery(selector: string): Element | null {
   }
 }
 
-/** 直下の文字だけを差し替える（React が持つテキストノードはそのまま使う） */
+/** Replace only the direct text (keeping React's text nodes) */
 function replaceOwnText(el: Element, text: string) {
   const nodes = [...el.childNodes].filter(
     (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "",

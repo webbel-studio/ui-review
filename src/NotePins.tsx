@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { NoteChange } from "./store";
+import type { NoteChange } from "./store.js";
 
 interface Pin {
   id: string;
@@ -12,8 +12,9 @@ interface Pin {
 }
 
 /**
- * 指示を付けた要素に、番号付きのピンを重ねる。押すと onOpen で指示を開く。
- * 要素は findElement で探す（記録した要素、なければセレクタ）
+ * Numbered pins over elements that have instructions. Clicking opens the
+ * instruction via onOpen. Elements are found with findElement (the recorded
+ * element, else by selector).
  */
 export function NotePins({
   notes,
@@ -24,12 +25,12 @@ export function NotePins({
   notes: NoteChange[];
   findElement: (c: NoteChange) => Element | null;
   onOpen: (c: NoteChange) => void;
-  /** いま開いている指示 */
+  /** Instruction currently open */
   active: string | null;
 }) {
   const [pins, setPins] = useState<Pin[]>([]);
 
-  // スクロール・レイアウトの変化に追従する
+  // Follow scroll and layout changes
   useEffect(() => {
     let frame = 0;
     let last = "";
@@ -44,7 +45,7 @@ export function NotePins({
           id: c.id,
           number: i + 1,
           note: c.note,
-          // 横に広い要素（見出しなど）でも文字の近くに出るよう、左上に置く
+          // Top-left, so pins sit near the text even on wide elements (headings etc.)
           top: Math.max(4, r.top - 10),
           left: Math.max(4, r.left - 12),
         });
@@ -69,7 +70,7 @@ export function NotePins({
           <button
             key={p.id}
             type="button"
-            className={`kur-pin${active === p.id ? " is-active" : ""}`}
+            className={`uir-pin${active === p.id ? " is-active" : ""}`}
             style={{ top: p.top, left: p.left }}
             title={p.note}
             onClick={() => onOpen(c)}

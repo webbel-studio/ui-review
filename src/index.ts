@@ -1,7 +1,9 @@
 /**
- * UI レビューパネル（開発時だけ）。使い方は README.md。
- * - レイアウトに <UiReviewMount /> を置く
- * - 書き出しを受けるルートに `@knit/ui-review/server` の handleUiReviewPost を置く
+ * UI review panel (development only). See README.md.
+ * - Put <UiReviewMount /> in your root layout
+ * - Put `export { POST } from "@webbel/ui-review/server"` in a route to save requests to a file
+ * - Import { Variant } from "@webbel/ui-review/variant" to compare options
  */
-export { UiReviewMount } from "./UiReviewMount";
-export { Variant, type VariantProps } from "./Variant";
+
+export type { Lang } from "./messages.js";
+export { UiReviewMount, type UiReviewMountProps } from "./UiReviewMount.js";

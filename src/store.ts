@@ -1,16 +1,20 @@
 /**
- * UI レビューツールの状態（開発時だけ使う）。
- * 画面で試した変更と、比較中の版の選択を持つ。ソースは書き換えない：内容を AI への依頼文にして渡す。
+ * State for the UI review panel (development only).
+ * Holds the trial changes made on screen and the variant selections.
+ * Source files are never touched: the state becomes a request for the AI
+ * (see prompt.ts).
  */
 
+import { CHANGES_KEY, EDITED, SELECTION_KEY } from "./constants.js";
+
 export interface ElementInfo {
-  /** 変更した画面の URL（パスとクエリ） */
+  /** URL of the screen where the change was tried (path and query) */
   url: string;
-  /** 要素を指す CSS セレクタ（目安） */
+  /** CSS selector pointing at the element (approximate) */
   selector: string;
-  /** 外側に向かって並べた React コンポーネント名（例：PostCard › PostList） */
+  /** React component names, innermost first (e.g. PostCard › PostList) */
   components: string[];
-  /** <Variant> の中で試した変更なら、その版と、そのとき出ていた案 */
+  /** If tried inside a <Variant>, that variant and the option showing at the time */
   variant?: { id: string; option: string };
 }
 
@@ -24,7 +28,7 @@ export interface TextChange extends ElementInfo {
 export interface NoteChange extends ElementInfo {
   kind: "note";
   id: string;
-  /** 要素の文字（AI が場所を探す手がかり） */
+  /** The element's text (a clue for the AI to find the spot) */
   text: string;
   note: string;
 }
@@ -32,15 +36,15 @@ export interface NoteChange extends ElementInfo {
 export interface StyleChange extends ElementInfo {
   kind: "style";
   id: string;
-  /** 要素の文字（AI が場所を探す手がかり） */
+  /** The element's text (a clue for the AI to find the spot) */
   text: string;
-  /** 要素のクラス（Tailwind のクラスや CSS のクラス名） */
+  /** The element's classes (Tailwind classes or CSS class names) */
   classes: string;
-  /** 選んだ要素だけか、同じクラスの要素すべてか */
+  /** Just the picked element, or every element with the same class */
   scope: "element" | "class";
-  /** 試したときの画面幅（px） */
+  /** Viewport width when tried (px) */
   viewportWidth: number;
-  /** プロパティ → 変更前（計算済みの値）と変更後 */
+  /** Property → value before (computed) and after */
   props: Record<string, { before: string; after: string }>;
 }
 
@@ -49,19 +53,16 @@ export type ReviewChange = TextChange | NoteChange | StyleChange;
 export interface VariantEntry {
   id: string;
   options: string[];
-  /** 比較のメモ（Variant の description） */
+  /** Comparison memo (the Variant description) */
   description?: string;
 }
 
 export interface ReviewState {
   changes: ReviewChange[];
   variants: VariantEntry[];
-  /** 版の id → 選んでいる案 */
+  /** Variant id → selected option */
   selection: Record<string, string>;
 }
-
-const CHANGES_KEY = "knit-ui-review:changes";
-const SELECTION_KEY = "knit-ui-review:variants";
 
 function readJson<T>(storage: () => Storage, key: string, fallback: T): T {
   try {
@@ -76,8 +77,20 @@ function writeJson(storage: () => Storage, key: string, value: unknown) {
   try {
     storage().setItem(key, JSON.stringify(value));
   } catch {
-    // 保存できなくても画面上の操作は続けられる
+    // The panel keeps working even when storage is unavailable
   }
+}
+
+function isReviewChange(value: unknown): value is ReviewChange {
+  if (typeof value !== "object" || value === null) return false;
+  const c = value as Record<string, unknown>;
+  return (
+    (c.kind === "text" || c.kind === "note" || c.kind === "style") &&
+    typeof c.id === "string" &&
+    typeof c.url === "string" &&
+    typeof c.selector === "string" &&
+    Array.isArray(c.components)
+  );
 }
 
 const isBrowser = typeof window !== "undefined";
@@ -85,7 +98,7 @@ const session = () => window.sessionStorage;
 const local = () => window.localStorage;
 
 let state: ReviewState = {
-  changes: isBrowser ? readJson<ReviewChange[]>(session, CHANGES_KEY, []) : [],
+  changes: isBrowser ? readJson<unknown[]>(session, CHANGES_KEY, []).filter(isReviewChange) : [],
   variants: [],
   selection: isBrowser ? readJson<Record<string, string>>(local, SELECTION_KEY, {}) : {},
 };
@@ -118,7 +131,8 @@ export const reviewStore = {
   removeChange(id: string) {
     const removed = state.changes.find((c) => c.id === id);
     const changes = state.changes.filter((c) => c.id !== id);
-    // 「編集後」を選んでいた版の変更がなくなったら、元にした案へ戻す
+    // If the last change inside a variant goes away, fall back from the
+    // "edited" pseudo-option to the option it was based on
     const v = removed?.variant;
     const selection = { ...state.selection };
     if (v && selection[v.id] === EDITED && !changes.some((c) => c.variant?.id === v.id)) {
@@ -140,10 +154,7 @@ export const reviewStore = {
   },
 };
 
-/** 「編集後」の案：ある案に、画面で試した変更を重ねたもの */
-export const EDITED = "編集後";
-
-/** 版の中で試した変更が元にした案（最後に試した変更のもの）。変更がなければ null */
+/** The option the trial changes inside a variant were based on (the latest one), or null */
 export function editedBase(s: ReviewState, entry: VariantEntry): string | null {
   for (let i = s.changes.length - 1; i >= 0; i--) {
     const v = s.changes[i]?.variant;
@@ -152,116 +163,19 @@ export function editedBase(s: ReviewState, entry: VariantEntry): string | null {
   return null;
 }
 
-/** 選べる案。版の中で試した変更があれば「編集後」を足す */
+/** Selectable options. Adds the "edited" pseudo-option when trial changes exist inside */
 export function variantChoices(s: ReviewState, entry: VariantEntry): string[] {
   return editedBase(s, entry) ? [...entry.options, EDITED] : entry.options;
 }
 
-/** 選んでいる案（「編集後」を含む）。未選択・存在しない案なら最初の案 */
+/** The selected option (including "edited"). First option when unset or unknown */
 export function selectedOption(s: ReviewState, entry: VariantEntry): string {
   const chosen = s.selection[entry.id];
   return chosen && variantChoices(s, entry).includes(chosen) ? chosen : (entry.options[0] ?? "");
 }
 
-/** 実際に描く案（「編集後」なら元にした案） */
+/** The option actually rendered ("edited" renders the option it was based on) */
 export function renderedOption(s: ReviewState, entry: VariantEntry): string {
   const chosen = selectedOption(s, entry);
   return chosen === EDITED ? (editedBase(s, entry) ?? entry.options[0] ?? "") : chosen;
-}
-
-/** AI に渡す依頼文（Markdown）を作る */
-export function buildPrompt(s: ReviewState): string {
-  const lines: string[] = ["# UI レビューの依頼", ""];
-  const texts = s.changes.filter((c): c is TextChange => c.kind === "text");
-  const notes = s.changes.filter((c): c is NoteChange => c.kind === "note");
-  const styles = s.changes.filter((c): c is StyleChange => c.kind === "style");
-
-  if (texts.length > 0) {
-    lines.push(
-      "## 文言の変更",
-      "",
-      "画面上で試した書き換えです。文言の定義（i18n の辞書・`messages` など）を探して直してください。日英の両方がある文言は、もう片方の言語も同じ意図で直してください。",
-      "",
-    );
-    for (const c of texts) {
-      lines.push(
-        `- 「${c.before}」→「${c.after}」`,
-        `  - 画面: \`${c.url}\` / 部品: ${formatComponents(c.components)} / 要素: \`${c.selector}\`${inVariant(c)}`,
-      );
-    }
-    lines.push("");
-  }
-
-  if (notes.length > 0) {
-    lines.push("## 見た目・挙動の指示", "");
-    for (const c of notes) {
-      lines.push(
-        `- ${c.note}`,
-        `  - 対象: 「${truncate(c.text, 60)}」 / 画面: \`${c.url}\` / 部品: ${formatComponents(c.components)} / 要素: \`${c.selector}\`${inVariant(c)}`,
-      );
-    }
-    lines.push("");
-  }
-
-  if (styles.length > 0) {
-    lines.push(
-      "## スタイルの変更",
-      "",
-      "画面上で試したスタイルです。値は試しに当てたもので、そのまま書き写す必要はありません。そのアプリの書き方（Tailwind のクラス・CSS ファイル・CSS 変数）に合わせて直してください。`var(--…)` はサイトの CSS 変数なので、そのまま使ってください。「同じクラスの要素すべて」は、その部品の全部に効かせたい変更です。",
-      "",
-    );
-    for (const c of styles) {
-      const scope = c.scope === "class" ? "同じクラスの要素すべて" : "この要素だけ";
-      lines.push(
-        `- 「${truncate(c.text, 40) || "（文字なし）"}」（${scope}・画面幅 ${c.viewportWidth}px）`,
-        `  - 画面: \`${c.url}\` / 部品: ${formatComponents(c.components)} / 要素: \`${c.selector}\`${inVariant(c)}`,
-      );
-      if (c.classes) lines.push(`  - クラス: \`${c.classes}\``);
-      for (const [prop, v] of Object.entries(c.props)) {
-        lines.push(`  - \`${prop}\`: \`${v.before}\` → \`${v.after}\``);
-      }
-    }
-    lines.push("");
-  }
-
-  if (s.variants.length > 0) {
-    lines.push(
-      "## 比較の結果",
-      "",
-      "次の `<Variant>` は選んだ案に確定してください（ほかの案と `<Variant>` を消し、選んだ案の中身だけを残す）。",
-      "",
-    );
-    for (const v of s.variants) {
-      const chosen = selectedOption(s, v);
-      if (chosen === EDITED) {
-        lines.push(
-          `- \`${v.id}\`: **${renderedOption(s, v)}** を採用し、その中で画面で試した変更（上の一覧で「比較 \`${v.id}\`」と付いたもの）も反映`,
-        );
-      } else {
-        const ignored = s.changes.some((c) => c.variant?.id === v.id);
-        lines.push(
-          `- \`${v.id}\`: **${chosen}** を採用${ignored ? "（この版の中で試した変更は採用しない）" : ""}`,
-        );
-      }
-    }
-    lines.push("");
-  }
-
-  if (texts.length === 0 && notes.length === 0 && styles.length === 0 && s.variants.length === 0) {
-    lines.push("（変更はありません）", "");
-  }
-  return lines.join("\n");
-}
-
-function inVariant(c: ElementInfo): string {
-  return c.variant ? ` / 比較 \`${c.variant.id}\` の「${c.variant.option}」案の中` : "";
-}
-
-function formatComponents(components: string[]): string {
-  return components.length > 0 ? components.map((n) => `\`${n}\``).join(" › ") : "（不明）";
-}
-
-function truncate(text: string, max: number): string {
-  const t = text.replace(/\s+/g, " ").trim();
-  return t.length > max ? `${t.slice(0, max)}…` : t;
 }

@@ -1,0 +1,62 @@
+name: Release
+
+# Publishing is tag-driven: push vX.Y.Z matching package.json.
+# npm trusted publishing (OIDC) — no long-lived token. The first version
+# must be published manually before a trusted publisher can be configured;
+# see RELEASING.md.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Manual runs are always dry runs; real publishes happen on version tag push"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build, verify & publish to npm
+    runs-on: ubuntu-latest
+    environment:
+      name: npm-release
+    concurrency:
+      group: npm-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Verify tag matches package.json version
+        if: github.ref_type == 'tag'
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm run check:production
+
+      # Trusted publishing needs npm >= 11.5.1; Node 24 ships a compatible npm.
+      - name: Publish
+        run: |
+          # Real publishes only from a version tag push; manual dispatch
+          # (even on a tag ref) is always a dry run.
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            npm publish --access public
+          else
+            npm publish --dry-run --access public
+          fi
