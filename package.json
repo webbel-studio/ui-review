@@ -1,0 +1,15 @@
+{
+  "name": "@knit/ui-review",
+  "version": "0.0.0",
+  "private": true,
+  "description": "開発サーバーで画面の文言を試し書きし、案を比べ、結果を AI に渡す開発補助（本番ビルドには入らない）",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}
