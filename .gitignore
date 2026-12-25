@@ -6,3 +6,4 @@ test-results/
 playwright-report/
 *.tgz
 .DS_Store
+next-env.d.ts
