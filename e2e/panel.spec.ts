@@ -30,7 +30,7 @@ test("trial-edit copy, then send to AI saves the request file", async ({ page })
   await page.getByRole("button", { name: "Send to AI" }).click();
   await expect(page.locator(".uir-toast")).toContainText(".ui-review/request.md");
   const saved = await readFile(requestFile, "utf8");
-  expect(saved).toContain('`A heading you can trial-edit` → `A better heading`');
+  expect(saved).toContain("`A heading you can trial-edit` → `A better heading`");
   const clipboard = await page.evaluate(() => navigator.clipboard.readText());
   expect(clipboard).toContain("A better heading");
 });
