@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Run checks and npm publish --dry-run without publishing"
+        description: "Manual runs are always dry runs; real publishes happen on version tag push"
         type: boolean
         default: true
 
@@ -53,9 +53,9 @@ jobs:
       # Trusted publishing needs npm >= 11.5.1; Node 24 ships a compatible npm.
       - name: Publish
         run: |
-          # Real publishes only from a version tag; manual dispatch is
-          # always a dry run, whatever the input says.
-          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "${{ inputs.dry_run }}" != "true" ]; then
+          # Real publishes only from a version tag push; manual dispatch
+          # (even on a tag ref) is always a dry run.
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "tag" ]; then
             npm publish --access public
           else
             npm publish --dry-run --access public

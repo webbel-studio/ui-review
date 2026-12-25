@@ -86,12 +86,36 @@ async function checkBuild(label, buildArgs, port, appDir) {
   // the stdio pipes and this script never exits.
   const server = spawn("npx", ["next", "start", "--port", String(port)], {
     cwd: appDir,
-    stdio: "ignore",
+    stdio: ["ignore", "pipe", "pipe"],
     detached: process.platform !== "win32",
     shell: process.platform === "win32",
   });
+  let serverLog = "";
+  server.stdout.on("data", (chunk) => {
+    serverLog = (serverLog + chunk).slice(-4000);
+  });
+  server.stderr.on("data", (chunk) => {
+    serverLog = (serverLog + chunk).slice(-4000);
+  });
+  const killGroup = (signal) => {
+    try {
+      if (process.platform === "win32") server.kill(signal);
+      else process.kill(-server.pid, signal);
+    } catch {
+      // already gone
+    }
+  };
+  const onInterrupt = () => {
+    killGroup("SIGTERM");
+    process.exit(130);
+  };
+  process.once("SIGINT", onInterrupt);
   try {
-    await waitForServer(port);
+    try {
+      await waitForServer(port);
+    } catch (error) {
+      throw new Error(`${error.message}\nserver output:\n${serverLog}`);
+    }
     const res = await fetch(`http://127.0.0.1:${port}/api/dev/ui-review`, {
       method: "POST",
       headers: { "content-type": "text/markdown", origin: `http://127.0.0.1:${port}` },
@@ -102,21 +126,13 @@ async function checkBuild(label, buildArgs, port, appDir) {
     }
     console.log("save route: 404 in production");
   } finally {
-    try {
-      if (process.platform === "win32") server.kill("SIGTERM");
-      else process.kill(-server.pid, "SIGTERM");
-    } catch {
-      // already gone
-    }
+    process.removeListener("SIGINT", onInterrupt);
+    killGroup("SIGTERM");
     await Promise.race([
       new Promise((resolve) => server.once("exit", resolve)),
       new Promise((resolve) => setTimeout(resolve, 5000)),
     ]);
-    try {
-      if (process.platform !== "win32") process.kill(-server.pid, "SIGKILL");
-    } catch {
-      // already gone
-    }
+    killGroup("SIGKILL");
   }
 }
 

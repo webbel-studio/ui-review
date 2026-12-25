@@ -79,9 +79,12 @@ export function UiReviewPanel({ lang, endpoint }: { lang: Lang; endpoint: string
   const [toast, setToast] = useState<string | null>(null);
   const activeEdit = useRef<{ el: HTMLElement; startText: string } | null>(null);
 
-  const showToast = useCallback((message: string) => {
+  const showToast = useCallback((message: string, durationMs = 2600) => {
     setToast(message);
-    window.setTimeout(() => setToast((current) => (current === message ? null : current)), 2600);
+    window.setTimeout(
+      () => setToast((current) => (current === message ? null : current)),
+      durationMs,
+    );
   }, []);
 
   /** Re-apply trial changes to the screen (variant changes only while "edited" is selected) */
@@ -315,7 +318,8 @@ export function UiReviewPanel({ lang, endpoint }: { lang: Lang; endpoint: string
         saveError = "network error";
       }
     }
-    if (saveError) showToast(t.toastSaveFailed(saveError));
+    if (saveError && copied) showToast(t.toastSaveFailed(saveError), 8000);
+    else if (saveError) showToast(t.toastCopyAndSaveFailed(saveError), 8000);
     else if (copied && saved) showToast(t.toastCopiedSaved(saved));
     else if (copied) showToast(t.toastCopied);
     else if (saved) showToast(t.toastSaved(saved));

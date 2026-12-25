@@ -145,11 +145,10 @@ What this cannot stop:
 
 - **Another process on the same machine** forging headers. It runs as your
   user and could write the file directly anyway.
-- **Other devices on your LAN** if you expose the dev server to the network
-  (`next dev -H 0.0.0.0`): they can forge `Host` and `Origin`. Keep the dev
-  server on loopback (`next dev -H 127.0.0.1`; Next listens on all
-  interfaces by default) or accept the
-  risk knowingly.
+- **Other devices on your LAN**: Next listens on all interfaces by default,
+  so with a plain `next dev` they can reach the save route and forge `Host`
+  and `Origin`. Keep the dev server on loopback (`next dev -H 127.0.0.1`)
+  or accept the risk knowingly.
 - **Secrets in the page URL**: the request includes the screen URL with its
   query string. Check before sending from a screen whose URL contains
   secrets. Quoted screen text is escaped and marked as data in the request,
