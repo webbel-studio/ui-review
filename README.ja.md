@@ -37,13 +37,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 本番ビルドから消えます（packed tgz で Turbopack / webpack 両方を CI 検査）。
 自動操作ブラウザ（`navigator.webdriver`）では自動で隠れるので、E2E 側の
 設定は不要です。Playwright からパネル自体を確認したい場合は `enabled` を
-明示してください（オプション参照）。自動非表示より優先されます。
+`enabled={true}` を渡してください。自動非表示より優先されます。
 
 任意の追加手順：
 
 3. **依頼文をファイルに保存する** — 1 行のルートを追加します（`src/`
    構成なら `src/app/...` の下）。保存先はリポジトリルートの
-   `.ui-review/request.md` です。ルートは dev サーバーの作業ディレクトリから
+   `.ui-review/request.md` です。リポジトリルートは dev サーバーの作業ディレクトリから
    上方向に探して最初に `.git` がある場所で、モノレポではアプリのフォルダ
    ではなくモノレポのルートになります（`.git` がどこにもなければ作業
    ディレクトリ自体）。`.ui-review/.gitignore` も自動で作られます。
@@ -111,7 +111,7 @@ import { Variant } from "@webbel/ui-review/variant";
 
 ```tsx
 <UiReviewMount
-  enabled={process.env.UI_REVIEW !== "off"} // 既定：自動操作ブラウザでのみ隠す
+  enabled={process.env.UI_REVIEW === "off" ? false : undefined} // 未設定：自動操作ブラウザでのみ隠す
   lang="ja" // 既定：ブラウザ言語（ja* なら日本語）
   endpoint="/api/dev/ui-review" // 既定値。false ならコピーのみ
 />

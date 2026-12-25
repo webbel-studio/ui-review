@@ -87,8 +87,10 @@ export const PANEL_CSS = `
 .uir-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--uir-mute); flex: none; }
 .uir-dot.is-on, .is-on > .uir-dot { background: var(--uir-ok); box-shadow: 0 0 0 3px rgba(60,207,145,.25); }
 
+.uir-style { z-index: 2147483647; max-height: min(640px, calc(100vh - 64px)); }
 .uir-panel {
-  right: 16px; bottom: 16px; width: 340px; max-height: min(640px, calc(100vh - 32px));
+  right: 16px; bottom: 16px; width: 340px; max-width: calc(100vw - 32px);
+  max-height: min(640px, calc(100vh - 32px));
   display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; overflow: auto;
 }
 .uir-head { display: flex; align-items: center; justify-content: space-between; }
@@ -124,7 +126,10 @@ export const PANEL_CSS = `
   position: absolute; left: -2px; bottom: 100%; margin-bottom: 2px; padding: 1px 6px; border-radius: 4px;
   background: var(--uir-accent); color: #fff; font-size: 11px; white-space: nowrap;
 }
-.uir-note { width: 320px; display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px; }
+.uir-note {
+  width: 320px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 10px;
+}
 .uir-note textarea {
   min-height: 64px; resize: vertical; padding: 6px 8px; border: 1px solid var(--uir-line); border-radius: 6px;
   background: #0e0f13; color: var(--uir-fg); font: inherit;

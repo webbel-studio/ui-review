@@ -38,7 +38,7 @@ That is all you need: "Send to AI" copies the request to your clipboard.
 The panel code is eliminated from production builds (verified in CI against
 the packed tarball, Turbopack and webpack), and it hides itself in automated
 browsers (`navigator.webdriver`), so E2E runs need no configuration. If you
-want to verify the panel itself from Playwright, pass `enabled` explicitly
+want to verify the panel itself from Playwright, pass `enabled={true}`
 (see Options) — that overrides the automated-browser hiding.
 
 Optional steps:
@@ -118,7 +118,7 @@ remains, so comparisons cannot be committed by accident.
 
 ```tsx
 <UiReviewMount
-  enabled={process.env.UI_REVIEW !== "off"} // default: hide only in automated browsers
+  enabled={process.env.UI_REVIEW === "off" ? false : undefined} // unset: hide only in automated browsers
   lang="en" // default: browser language (ja* → Japanese)
   endpoint="/api/dev/ui-review" // default shown; false = clipboard only
 />
